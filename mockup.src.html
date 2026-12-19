@@ -1,0 +1,647 @@
+<title>Travel Years</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: an atlas desk. Map on the left stays in view; each layer's panel on the right. Phone: map above, panel below. */
+:root{
+  --bg:#eef2f5; --surface:#ffffff; --ink:#15212c; --muted:#5a6976; --line:#d6dee5;
+  --sea:#d9e7f0; --land:#fbfbf8; --border:#aebdc9;
+  --accent:#1f5fae; --accent-soft:#e3edf9;
+  --swe:#2a6fd6; --mad:#17875a; --oth:#b04f93; --home:#15212c;
+  --hatch:#c9d3dc;
+  --f-display:"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body:"Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0e151d; --surface:#16202b; --ink:#e5ecf2; --muted:#98a7b5; --line:#2a3846;
+  --sea:#112030; --land:#22303e; --border:#3d4f62;
+  --accent:#7db0ff; --accent-soft:#1c2d44;
+  --swe:#6fa9ff; --mad:#45c48b; --oth:#e489cb; --home:#e5ecf2; --hatch:#33424f; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0e151d; --surface:#16202b; --ink:#e5ecf2; --muted:#98a7b5; --line:#2a3846;
+  --sea:#112030; --land:#22303e; --border:#3d4f62;
+  --accent:#7db0ff; --accent-soft:#1c2d44;
+  --swe:#6fa9ff; --mad:#45c48b; --oth:#e489cb; --home:#e5ecf2; --hatch:#33424f; color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.wrap{max-width:1360px;margin:0 auto;padding-block:24px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:20px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:clamp(28px,4vw,40px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:21px;font-weight:700}
+h3{font-size:15px;font-weight:700}
+p{margin:0}
+.muted{color:var(--muted)}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+
+header.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+header.top .intro{max-width:62ch;display:flex;flex-direction:column;gap:8px}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--accent-soft);color:var(--accent);width:fit-content}
+
+/* layer steps = tabs */
+nav.layers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+nav.layers a{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-decoration:none;min-width:0}
+nav.layers a:hover{border-color:var(--accent)}
+nav.layers a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.yrow:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+nav.layers a[aria-current="page"]{border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent)}
+nav.layers .n{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+nav.layers b{font-family:var(--f-display);font-size:16px}
+nav.layers small{color:var(--muted);font-size:12.5px;line-height:1.35}
+
+main.desk{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;align-items:start}
+.mapcard{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);background:var(--sea);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.mapcard svg{display:block;width:100%;aspect-ratio:1/0.86;max-height:calc(100vh - 40px);max-width:100%;cursor:default;touch-action:manipulation}
+.mapcard.picking svg{cursor:crosshair}
+.land{fill:var(--land);stroke:var(--border);stroke-width:.6;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.maptools{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap}
+.maptools button{font:inherit;font-size:12.5px;font-weight:500;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.maptools button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.maplegend{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;background:color-mix(in srgb,var(--surface) 88%,transparent);padding:6px 10px;border-radius:8px;border:1px solid var(--line);width:fit-content;max-width:calc(100% - 20px)}
+.maplegend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.yramp{width:80px;height:8px;border-radius:4px;display:inline-block}
+.pin text{font-family:var(--f-mono);font-weight:500;pointer-events:none}
+.pin{cursor:pointer}
+.lbl{font-family:var(--f-body);font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--land);stroke-linejoin:round;pointer-events:none}
+
+.panel{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.lead{display:flex;flex-direction:column;gap:6px}
+.lead p{max-width:60ch}
+
+/* Layer 1 year list */
+.years{display:flex;flex-direction:column}
+.yrow{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 6px;border-top:1px solid var(--line);cursor:pointer;border-radius:6px}
+.yrow:first-child{border-top:0}
+.yrow:hover,.yrow.on{background:var(--accent-soft)}
+.yrow .y{font-family:var(--f-mono);font-weight:500;font-size:13.5px;display:flex;align-items:center;gap:6px}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{font-size:12.5px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);background:var(--surface);white-space:nowrap}
+.fill{display:flex;gap:3px}
+.fill i{width:8px;height:8px;border-radius:2px;background:var(--hatch);display:block}
+.fill i.ok{background:var(--accent)}
+.selcard{border-left:0}
+.selcard .chips .chip{display:inline-flex;align-items:center;gap:5px}
+
+/* Layer 2 timeline */
+.tl{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.tlrow{display:grid;grid-template-columns:40px minmax(0,1fr) 92px;gap:8px;align-items:center}
+.tlrow .y{font-family:var(--f-mono);font-size:12.5px}
+.track{position:relative;height:20px;border-radius:4px;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/12 - 1px),var(--line) calc(100%/12 - 1px) calc(100%/12))}
+.months{display:grid;grid-template-columns:repeat(12,1fr);font-family:var(--f-mono);color:var(--muted);font-size:11px}
+.months span{padding-left:3px}
+.bar{position:absolute;top:3px;bottom:3px;border-radius:4px;cursor:pointer;border:1.5px solid transparent}
+.bar.q-dates{background:var(--c)}
+.bar.q-month{background:color-mix(in srgb,var(--c) 78%,var(--surface))}
+.bar.q-season{background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--c) 45%,transparent) 30%,color-mix(in srgb,var(--c) 45%,transparent) 70%,transparent);border:1.5px dashed var(--c)}
+.bar.on{outline:2px solid var(--ink);outline-offset:1px}
+.some{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.some b{font-weight:600;color:var(--ink)}
+.qlegend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;font-size:12.5px}
+.qlegend div{display:flex;align-items:center;gap:8px}
+.qlegend .bar{position:static;display:inline-block;width:34px;height:12px;flex:none;--c:var(--swe)}
+.totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tot{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;background:var(--bg)}
+.tot b{font-family:var(--f-display);font-size:22px}
+.tot small{color:var(--muted);font-size:12px}
+.detail{font-size:13.5px;padding:8px 12px;border-radius:8px;background:var(--accent-soft);min-height:2.4em}
+
+/* Layer 3 flights */
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:8px;background:var(--bg)}
+.stat b{font-family:var(--f-display);font-size:26px;line-height:1.1}
+.stat small{color:var(--muted);font-size:12px}
+.fchart{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;align-items:end;height:130px;padding-top:6px}
+.fcol{display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;height:100%;gap:3px;cursor:pointer;background:none;border:0;padding:0;font:inherit;color:inherit}
+.fcol .b{border-radius:3px 3px 0 0;background:var(--accent);min-height:2px}
+.fcol .b.unk{background:repeating-linear-gradient(135deg,var(--hatch) 0 4px,transparent 4px 8px);border:1px dashed var(--hatch);border-bottom:0}
+.fcol .v{font-family:var(--f-mono);font-size:10.5px;text-align:center}
+.fcol.on .b{background:var(--ink)}
+.fyears{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;font-family:var(--f-mono);font-size:10px;color:var(--muted);text-align:center}
+.routes{display:flex;flex-direction:column;font-size:13.5px}
+.routes div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
+.routes div:first-child{border-top:0}
+
+/* Add form */
+form{display:flex;flex-direction:column;gap:14px}
+label.f{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:13.5px}
+label.f span.h{font-weight:400;color:var(--muted);font-size:12.5px}
+input,select{font:inherit;font-size:14.5px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);min-width:0;width:100%}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+details{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+details[open]{background:var(--bg)}
+summary{cursor:pointer;font-weight:600;font-size:14px}
+summary small{font-weight:400;color:var(--muted)}
+details .inner{display:flex;flex-direction:column;gap:10px;padding-top:10px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;padding:5px 10px;border:1px solid var(--line);border-radius:99px;background:var(--surface);cursor:pointer}
+.seg input{width:auto}
+.preview{font-size:13.5px;padding:10px 12px;border-radius:8px;border:1px dashed var(--accent);color:var(--ink)}
+.btn{font:inherit;font-weight:600;padding:10px 16px;border-radius:8px;border:0;background:var(--accent);color:var(--surface);cursor:pointer;width:fit-content}
+.err{color:#c0392b;font-size:13px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:10px;font-size:14px;max-width:calc(100% - 32px);z-index:20}
+
+.later{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.later div{display:flex;flex-direction:column;gap:4px;font-size:13.5px}
+.later b{font-family:var(--f-display);font-size:15px}
+
+@media (max-width:900px){
+  main.desk{grid-template-columns:minmax(0,1fr)}
+  .mapcard{position:relative;top:0}
+  nav.layers{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .later{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:480px){
+  .stats,.totals{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .qlegend{grid-template-columns:minmax(0,1fr)}
+  .fyears span:nth-child(even){visibility:hidden}
+  .mapcard svg{aspect-ratio:1/1.05}
+}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="intro">
+      <span class="badge">Mockup · example data, not your real trips</span>
+      <h1>Travel Years</h1>
+      <p class="muted">A map of the places you went, year by year since 2011. It starts with the bare minimum (where and which year) and you add layers later, when you have the details. Click through the four tabs to see each layer. Everything reacts: hover a year, click a pin, add a trip.</p>
+    </div>
+  </header>
+
+  <nav class="layers" aria-label="Layers">
+    <a href="#places" data-tab="places"><span class="n">Layer 1</span><b>Places &amp; years</b><small>Start here. Only where and which year.</small></a>
+    <a href="#stays" data-tab="stays"><span class="n">Layer 2</span><b>Seasons &amp; stays</b><small>When and how long, as roughly as you remember.</small></a>
+    <a href="#flights" data-tab="flights"><span class="n">Layer 3</span><b>Flights</b><small>Only the years you know. The rest stays open.</small></a>
+    <a href="#add" data-tab="add"><span class="n">How you add</span><b>Add a trip</b><small>One short form. The extra detail is optional.</small></a>
+  </nav>
+
+  <main class="desk">
+    <div class="mapcard" id="mapcard">
+      <svg id="map" viewBox="0 0 10 10" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of Europe and Africa with travel pins">
+        <path class="land" id="land"></path>
+        <g id="ov"></g>
+      </svg>
+      <div class="maptools" role="group" aria-label="Map view">
+        <button type="button" data-view="europe" aria-pressed="true">Europe</button>
+        <button type="button" data-view="all" aria-pressed="false">With Africa</button>
+        <button type="button" data-view="atl" aria-pressed="false">Madeira &amp; Canaries</button>
+      </div>
+      <div class="maplegend" id="legend"></div>
+    </div>
+    <section class="panel" id="panel"></section>
+  </main>
+
+  <section class="card">
+    <h2>Ideas for later</h2>
+    <div class="later">
+      <div><b>Countries and firsts</b><span class="muted">Count the countries, and mark the first time you went somewhere new.</span></div>
+      <div><b>Flights from your emails</b><span class="muted">Booking emails or an airline app export could fill Layer 3 for recent years without typing.</span></div>
+      <div><b>A link for friends</b><span class="muted">Like the hike map: a password-protected view, without the private notes.</span></div>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const GEO = /*GEO*/;
+
+/* ---------- example data (made up) ---------- */
+const P = {
+  home:{n:'Home',lat:50.11,lon:8.68,home:true},
+  swe:{n:'Sweden',lat:59.9,lon:14.6,col:'swe'},
+  mad:{n:'Madeira',lat:32.68,lon:-16.95,col:'mad'},
+  lis:{n:'Lisbon',lat:38.72,lon:-9.14},
+  bcn:{n:'Barcelona',lat:41.39,lon:2.17},
+  rom:{n:'Rome',lat:41.9,lon:12.5},
+  ice:{n:'Iceland',lat:64.15,lon:-21.94},
+  edi:{n:'Edinburgh',lat:55.95,lon:-3.19},
+  vie:{n:'Vienna',lat:48.2,lon:16.37},
+  ten:{n:'Tenerife',lat:28.29,lon:-16.62},
+  mar:{n:'Marrakesh',lat:31.63,lon:-7.99},
+  cre:{n:'Crete',lat:35.24,lon:24.8},
+  nam:{n:'Namibia',lat:-22.56,lon:17.08},
+};
+// stays: place, start [y,m], end [y,m], precision: dates | month | season | year
+const S=(p,y1,m1,y2,m2,q,note)=>({p,s:[y1,m1],e:[y2,m2],q,note});
+let STAYS = [
+  S('swe',2011,6,2011,8,'season'), S('lis',2012,1,2012,12,'year'),
+  S('swe',2012,6,2012,8,'season'), S('swe',2013,1,2013,12,'year'),
+  S('bcn',2014,5,2014,5,'month'), S('swe',2015,6,2015,8,'season'),
+  S('ice',2015,9,2015,9,'month'), S('rom',2016,3,2016,5,'season'),
+  S('swe',2016,7,2016,8,'month'), S('swe',2017,6,2017,8,'season'),
+  S('mad',2017,11,2018,1,'month','first winter'), S('swe',2018,7,2018,8,'month'),
+  S('edi',2018,1,2018,12,'year'), S('swe',2019,6,2019,8,'month'),
+  S('vie',2019,10,2019,10,'month'), S('mad',2019,12,2020,2,'season'),
+  S('ten',2020,3,2020,3,'month'), S('mad',2021,1,2021,3,'month'),
+  S('swe',2021,7,2021,8,'dates','3 Jul – 22 Aug'), S('mad',2021,11,2022,3,'dates','14 Nov – 20 Mar'),
+  S('bcn',2022,5,2022,5,'dates','12 – 18 May'), S('swe',2022,6,2022,8,'dates','24 Jun – 15 Aug'),
+  S('mad',2022,12,2023,3,'dates','10 Dec – 28 Mar'), S('mar',2023,4,2023,4,'dates','8 – 16 Apr'),
+  S('swe',2023,7,2023,8,'dates','1 Jul – 27 Aug'), S('mad',2023,11,2024,3,'dates','18 Nov – 24 Mar'),
+  S('swe',2024,6,2024,8,'dates','28 Jun – 18 Aug'), S('cre',2024,9,2024,9,'dates','6 – 20 Sep'),
+  S('mad',2024,11,2025,3,'dates','16 Nov – 30 Mar'), S('swe',2025,7,2025,8,'dates','4 Jul – 24 Aug'),
+  S('nam',2025,10,2025,10,'dates','2 – 24 Oct'), S('mad',2025,11,2026,4,'dates','22 Nov – 12 Apr'),
+  S('swe',2026,6,2026,8,'dates','26 Jun – 20 Aug'), S('mad',2026,11,2026,12,'dates','since 15 Nov'),
+];
+// flights: only known from 2021
+const F=(y,m,a,b)=>({y,m,a,b});
+const FLIGHTS=[
+  F(2021,7,'home','swe'),F(2021,8,'swe','home'),F(2021,11,'home','mad'),
+  F(2022,3,'mad','home'),F(2022,5,'home','bcn'),F(2022,5,'bcn','home'),F(2022,6,'home','swe'),F(2022,8,'swe','home'),F(2022,12,'home','mad'),
+  F(2023,3,'mad','lis'),F(2023,3,'lis','home'),F(2023,4,'home','mar'),F(2023,4,'mar','home'),F(2023,7,'home','swe'),F(2023,8,'swe','home'),F(2023,11,'home','mad'),
+  F(2024,3,'mad','home'),F(2024,6,'home','swe'),F(2024,8,'swe','home'),F(2024,9,'home','cre'),F(2024,9,'cre','home'),F(2024,11,'home','mad'),
+  F(2025,3,'mad','home'),F(2025,7,'home','swe'),F(2025,8,'swe','home'),F(2025,10,'home','nam'),F(2025,10,'nam','home'),F(2025,11,'home','mad'),
+  F(2026,4,'mad','lis'),F(2026,4,'lis','home'),F(2026,6,'home','swe'),F(2026,8,'swe','home'),F(2026,11,'home','mad'),
+];
+const Y0=2011, Y1=2026, FLIGHTS_FROM=2021;
+const YEARS=[]; for(let y=Y0;y<=Y1;y++) YEARS.push(y);
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const R2D=180/Math.PI;
+const proj=(lon,lat)=>[lon,-Math.log(Math.tan(Math.PI/4+Math.max(-80,Math.min(84,lat))*Math.PI/360))*R2D];
+const unproj=(x,y)=>[x,(2*Math.atan(Math.exp(-y/R2D))-Math.PI/2)*R2D];
+const yearColor=y=>{const t=(y-Y0)/(Y1-Y0);return `hsl(${Math.round(175+t*170)} 64% 48%)`;};
+const placeColor=id=>P[id]&&P[id].col?css('--'+P[id].col):css('--oth');
+const km=(a,b)=>{const r=Math.PI/180,A=P[a],B=P[b];const d=Math.sin((B.lat-A.lat)*r/2)**2+Math.cos(A.lat*r)*Math.cos(B.lat*r)*Math.sin((B.lon-A.lon)*r/2)**2;return 6371*2*Math.asin(Math.sqrt(d));};
+const months=st=>st.q==='year'?0:(st.e[0]*12+st.e[1])-(st.s[0]*12+st.s[1])+1;
+const stayLabel=st=>{
+  const [y1,m1]=st.s,[y2,m2]=st.e;
+  if(st.q==='year') return `sometime in ${y1}`;
+  if(st.q==='season'){const sea=m1>=11||m1<=2?'Winter':m1<=5?'Spring':m1<=8?'Summer':'Autumn';return y1===y2?`${sea} ${y1}`:`${sea} ${y1}–${String(y2).slice(2)}`;}
+  if(st.q==='dates'&&st.note&&/\d/.test(st.note)) return `${st.note} ${y1===y2?y1:y1+'–'+String(y2).slice(2)}`;
+  return y1===y2?(m1===m2?`${MON[m1-1]} ${y1}`:`${MON[m1-1]}–${MON[m2-1]} ${y1}`):`${MON[m1-1]} ${y1} – ${MON[m2-1]} ${y2}`;
+};
+const QNAME={dates:'exact dates',month:'months',season:'season',year:'year only'};
+
+/* ---------- map ---------- */
+const VIEWS={europe:{w:-26,e:40,s:27,n:70},all:{w:-26,e:50,s:-36,n:70},atl:{w:-20,e:-12,s:27.2,n:34.2}};
+const svg=$('#map'), ov=$('#ov');
+(function drawLand(){
+  let d='';
+  for(const c of GEO) for(const r of c.p){d+='M'+r.map(([x,y])=>{const p=proj(Math.max(-40,Math.min(70,x)),Math.max(-45,Math.min(80,y)));return p[0].toFixed(2)+','+p[1].toFixed(2);}).join('L')+'Z';}
+  $('#land').setAttribute('d',d);
+})();
+let vb=null;
+const vbOf=v=>{const a=proj(v.w,v.n),b=proj(v.e,v.s);return{x:a[0],y:a[1],w:b[0]-a[0],h:b[1]-a[1]};};
+const setVB=b=>{vb=b;svg.setAttribute('viewBox',`${b.x} ${b.y} ${b.w} ${b.h}`);};
+const unitsPerPx=()=>{const r=svg.getBoundingClientRect();return Math.max(vb.w/(r.width||600),vb.h/(r.height||550));};
+let curView='europe';
+function goView(name,animate=true){
+  curView=name;
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===name));
+  const to=vbOf(VIEWS[name]);
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!animate||!vb||reduce){setVB(to);drawOverlay();return;}
+  const from={...vb},t0=performance.now(),D=550;
+  const step=now=>{const t=Math.min(1,(now-t0)/D),k=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+    setVB({x:from.x+(to.x-from.x)*k,y:from.y+(to.y-from.y)*k,w:from.w+(to.w-from.w)*k,h:from.h+(to.h-from.h)*k});drawOverlay();
+    if(t<1)requestAnimationFrame(step);};
+  requestAnimationFrame(step);
+}
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>goView(b.dataset.view)));
+const NS='http://www.w3.org/2000/svg';
+const el=(tag,attrs,parent)=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);(parent||ov).appendChild(e);return e;};
+const arcPath=(cx,cy,r,a0,a1)=>{const p0=[cx+r*Math.sin(a0),cy-r*Math.cos(a0)],p1=[cx+r*Math.sin(a1),cy-r*Math.cos(a1)];return `M${p0[0]},${p0[1]}A${r},${r} 0 ${a1-a0>Math.PI?1:0} 1 ${p1[0]},${p1[1]}`;};
+function label(x,y,text,k,size=12){const t=el('text',{x,y,class:'lbl','font-size':size*k,'stroke-width':3*k});t.textContent=text;return t;}
+
+/* ---------- state ---------- */
+const st={tab:'places',selYear:null,lockYear:null,selPlace:null,selStay:null,flightYear:null,draft:{lat:null,lon:null}};
+
+function placesByYear(){const m=new Map();for(const s of STAYS){const id=s.p;if(!m.has(id))m.set(id,new Set());m.get(id).add(s.s[0]);}return m;}
+
+function drawOverlay(){
+  ov.innerHTML='';
+  const k=unitsPerPx();
+  if(st.tab==='places'||st.tab==='add') drawPins(k);
+  else if(st.tab==='stays') drawStayPins(k);
+  else if(st.tab==='flights') drawFlights(k);
+  if(st.tab==='add'&&st.draft.lat!=null){
+    const [x,y]=proj(st.draft.lon,st.draft.lat);
+    el('circle',{cx:x,cy:y,r:9*k,fill:'none',stroke:css('--accent'),'stroke-width':2.5*k,'stroke-dasharray':`${3*k} ${2*k}`});
+    el('circle',{cx:x,cy:y,r:3.5*k,fill:css('--accent')});
+    label(x+12*k,y+4*k,$('#f-place')?.value||'New pin',k);
+  }
+}
+
+function drawPins(k){
+  const yr=st.selYear;
+  const m=placesByYear();
+  const order=[...m.entries()].sort((a,b)=>a[1].size-b[1].size);
+  for(const [id,ys] of order){
+    const pl=P[id];if(!pl)continue;
+    const [x,y]=proj(pl.lon,pl.lat);
+    const years=[...ys].sort();
+    const dim=yr!=null&&!ys.has(yr);
+    const g=el('g',{class:'pin',opacity:dim?.18:1,tabindex:0,role:'button','aria-label':`${pl.n}: ${years.join(', ')}`});
+    g.addEventListener('click',e=>{e.stopPropagation();st.selPlace=id;renderPanel();drawOverlay();});
+    if(years.length===1){
+      el('circle',{cx:x,cy:y,r:6*k,fill:yearColor(years[0]),stroke:css('--surface'),'stroke-width':1.5*k},g);
+    }else{
+      const R=(9+years.length*.45)*k, gap=.12;
+      el('circle',{cx:x,cy:y,r:R-3*k,fill:css('--surface'),stroke:'none'},g);
+      years.forEach((yy,i)=>{
+        const a0=i/years.length*2*Math.PI+gap/2,a1=(i+1)/years.length*2*Math.PI-gap/2;
+        el('path',{d:arcPath(x,y,R,a0,a1),fill:'none',stroke:yearColor(yy),'stroke-width':(yr===yy?7:4.5)*k,'stroke-linecap':'butt'},g);
+      });
+      const t=el('text',{x,y:y+3.6*k,'text-anchor':'middle','font-size':10.5*k,fill:css('--ink')},g);t.textContent=years.length;
+    }
+    if(st.selPlace===id) el('circle',{cx:x,cy:y,r:(years.length>1?17+years.length*.45:11)*k,fill:'none',stroke:css('--ink'),'stroke-width':1.5*k},g);
+    if(!dim&&(years.length>1||yr!=null||st.selPlace===id||curView==='atl')){
+      const off=(years.length>1?14+years.length*.45:9)*k;
+      label(x+off,y+4*k,pl.n,k);
+    }
+  }
+  const h=P.home,[hx,hy]=proj(h.lon,h.lat);
+  el('rect',{x:hx-4*k,y:hy-4*k,width:8*k,height:8*k,fill:css('--home'),transform:`rotate(45 ${hx} ${hy})`});
+}
+
+function drawStayPins(k){
+  const tot={};for(const s of STAYS){tot[s.p]=(tot[s.p]||0)+months(s);}
+  const sel=st.selStay!=null?STAYS[st.selStay]:null;
+  for(const id of Object.keys(tot).sort((a,b)=>tot[b]-tot[a])){
+    const pl=P[id];if(!pl)continue;
+    const [x,y]=proj(pl.lon,pl.lat);const c=placeColor(id);
+    const r=(4+Math.sqrt(tot[id])*2.6)*k;
+    const on=sel&&sel.p===id;
+    el('circle',{cx:x,cy:y,r,fill:c,'fill-opacity':.28,stroke:c,'stroke-width':(on?3:1.5)*k});
+    el('circle',{cx:x,cy:y,r:2.5*k,fill:c});
+    if(tot[id]>=6||on||curView==='atl') label(x+r+4*k,y+4*k,`${pl.n} · ~${tot[id]} mo`,k);
+  }
+  const h=P.home,[hx,hy]=proj(h.lon,h.lat);
+  el('rect',{x:hx-4*k,y:hy-4*k,width:8*k,height:8*k,fill:css('--home'),transform:`rotate(45 ${hx} ${hy})`});
+}
+
+function drawFlights(k){
+  const list=FLIGHTS.filter(f=>st.flightYear==null||f.y===st.flightYear);
+  const routes={};
+  for(const f of list){const key=[f.a,f.b].sort().join('|');routes[key]=(routes[key]||0)+1;}
+  const used=new Set();
+  for(const key in routes){
+    const [a,b]=key.split('|');used.add(a);used.add(b);
+    const A=proj(P[a].lon,P[a].lat),B=proj(P[b].lon,P[b].lat);
+    const mx=(A[0]+B[0])/2,my=(A[1]+B[1])/2,dx=B[0]-A[0],dy=B[1]-A[1],L=Math.hypot(dx,dy);
+    const cx=mx-dy/L*L*.18,cy=my+dx/L*L*.18;
+    el('path',{d:`M${A[0]},${A[1]}Q${cx},${cy} ${B[0]},${B[1]}`,fill:'none',stroke:css('--accent'),'stroke-width':1.2+routes[key]*.55,'stroke-opacity':.75,'vector-effect':'non-scaling-stroke','stroke-linecap':'round'});
+  }
+  for(const id of used){
+    const [x,y]=proj(P[id].lon,P[id].lat);
+    if(P[id].home) el('rect',{x:x-4.5*k,y:y-4.5*k,width:9*k,height:9*k,fill:css('--home'),transform:`rotate(45 ${x} ${y})`});
+    else el('circle',{cx:x,cy:y,r:4*k,fill:css('--surface'),stroke:css('--accent'),'stroke-width':2*k});
+    label(x+8*k,y+4*k,P[id].n,k);
+  }
+}
+
+svg.addEventListener('click',e=>{
+  if(st.tab!=='add'){ if(st.selPlace){st.selPlace=null;renderPanel();drawOverlay();} return; }
+  const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
+  const p=pt.matrixTransform(svg.getScreenCTM().inverse());
+  const [lon,lat]=unproj(p.x,p.y);
+  st.draft.lat=+lat.toFixed(3);st.draft.lon=+lon.toFixed(3);
+  const f=$('#f-place');
+  if(f&&!P[findPlace(f.value)]) f.value=f.value||`Pin at ${Math.abs(lat).toFixed(1)}°${lat>=0?'N':'S'}, ${Math.abs(lon).toFixed(1)}°${lon>=0?'E':'W'}`;
+  updatePreview();drawOverlay();
+});
+const findPlace=name=>{const n=(name||'').trim().toLowerCase();return Object.keys(P).find(id=>P[id].n.toLowerCase()===n);};
+
+/* ---------- legends ---------- */
+function legend(){
+  const L=$('#legend');
+  const ramp=`<span class="yramp" style="background:linear-gradient(90deg,${yearColor(Y0)},${yearColor(2018)},${yearColor(Y1)})"></span>`;
+  if(st.tab==='places'||st.tab==='add') L.innerHTML=`<span>${Y0} ${ramp} ${Y1}</span><span>Ring = one slice per year, number = years</span><span><span class="sw" style="background:var(--home);border-radius:1px;transform:rotate(45deg);width:8px;height:8px"></span>Home</span>`;
+  else if(st.tab==='stays') L.innerHTML=`<span><span class="sw" style="background:var(--swe)"></span>Sweden</span><span><span class="sw" style="background:var(--mad)"></span>Madeira</span><span><span class="sw" style="background:var(--oth)"></span>Other trips</span><span>Size = months spent there</span>`;
+  else L.innerHTML=`<span>Line thickness = how often you flew that route</span><span><span class="sw" style="background:var(--home);border-radius:1px;transform:rotate(45deg);width:8px;height:8px"></span>Home</span>`;
+}
+
+/* ---------- panels ---------- */
+function renderPanel(){
+  const el=$('#panel');
+  if(st.tab==='places') el.innerHTML=panelPlaces();
+  if(st.tab==='stays') el.innerHTML=panelStays();
+  if(st.tab==='flights') el.innerHTML=panelFlights();
+  if(st.tab==='add') el.innerHTML=panelAdd();
+  wirePanel();legend();
+}
+
+function yearFill(y){
+  const ss=STAYS.filter(s=>s.s[0]===y);
+  return [ss.length>0, ss.length>0&&ss.every(s=>s.q!=='year'), y>=FLIGHTS_FROM];
+}
+
+function panelPlaces(){
+  const sel=st.selPlace&&P[st.selPlace];
+  let selHtml='';
+  if(sel){
+    const ss=STAYS.filter(s=>s.p===st.selPlace).sort((a,b)=>a.s[0]-b.s[0]||a.s[1]-b.s[1]);
+    selHtml=`<div class="card selcard"><div class="eyebrow">Selected pin</div><h2>${esc(sel.n)}</h2>
+      <p class="muted">${ss.length} ${ss.length===1?'visit':'visits'}. Each slice of the ring is one year.</p>
+      <div class="chips">${ss.map(s=>`<span class="chip"><span class="sw" style="background:${yearColor(s.s[0])}"></span>${esc(stayLabel(s))}</span>`).join('')}</div></div>`;
+  }
+  const m=placesByYear();
+  const rows=YEARS.map(y=>{
+    const ids=[...new Set(STAYS.filter(s=>s.s[0]===y).map(s=>s.p))];
+    const f=yearFill(y);
+    return `<div class="yrow ${st.selYear===y?'on':''}" data-year="${y}" tabindex="0" role="button" aria-pressed="${st.lockYear===y}">
+      <span class="y"><span class="sw" style="background:${yearColor(y)}"></span>${y}</span>
+      <span class="chips">${ids.length?ids.map(id=>`<span class="chip">${esc(P[id].n)}</span>`).join(''):'<span class="muted" style="font-size:12.5px">nothing yet</span>'}</span>
+      <span class="fill" title="Filled in: places · dates · flights">${f.map(ok=>`<i class="${ok?'ok':''}"></i>`).join('')}</span></div>`;
+  }).join('');
+  const nPlaces=m.size;
+  return `<div class="card lead"><div class="eyebrow">Layer 1 · Places &amp; years</div>
+    <h2>${nPlaces} places in ${YEARS.length} years</h2>
+    <p class="muted">Sweden and Madeira don't pile up as 13 pins on top of each other. Each place gets one pin, and every year you were there adds a coloured slice to its ring. Hover a year to see where you were that year; click a pin for its list.</p></div>
+    ${selHtml}
+    <div class="card"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><h3>Year by year</h3>
+      <span class="muted" style="font-size:12px;display:flex;align-items:center;gap:6px"><span class="fill"><i class="ok"></i><i class="ok"></i><i></i></span> filled in: places · dates · flights</span></div>
+      <div class="years">${rows}</div></div>`;
+}
+
+function panelStays(){
+  const tot={};for(const s of STAYS){tot[s.p]=(tot[s.p]||0)+months(s);}
+  const sw=STAYS.filter(s=>s.p==='swe'),md=STAYS.filter(s=>s.p==='mad');
+  const other=STAYS.filter(s=>s.p!=='swe'&&s.p!=='mad');
+  const rows=YEARS.map(y=>{
+    let bars='',some=[];
+    STAYS.forEach((s,i)=>{
+      if(s.q==='year'){ if(s.s[0]===y) some.push(`<span class="some" data-stay="${i}" title="${esc(P[s.p].n)}, sometime in ${y}"><b>${esc(P[s.p].n)}</b> sometime</span>`); return; }
+      if(y<s.s[0]||y>s.e[0])return;
+      const a=y===s.s[0]?s.s[1]:1,b=y===s.e[0]?s.e[1]:12;
+      bars+=`<div class="bar q-${s.q} ${st.selStay===i?'on':''}" data-stay="${i}" style="--c:${placeColor(s.p)};left:calc(${(a-1)/12*100}% + 1px);width:calc(${(b-a+1)/12*100}% - 2px)" title="${esc(P[s.p].n)}: ${esc(stayLabel(s))} (${QNAME[s.q]})"></div>`;
+    });
+    return `<div class="tlrow"><span class="y">${y}</span><div class="track">${bars}</div><span>${some.join('')}</span></div>`;
+  }).join('');
+  const s=st.selStay!=null?STAYS[st.selStay]:null;
+  const det=s?`<b>${esc(P[s.p].n)}</b> · ${esc(stayLabel(s))} · <span class="muted">${QNAME[s.q]}${s.note&&!/\d/.test(s.note)?' · '+esc(s.note):''}${months(s)?' · ~'+months(s)+' months':''}</span>`:'<span class="muted">Click a bar to see one stay.</span>';
+  return `<div class="card lead"><div class="eyebrow">Layer 2 · Seasons &amp; stays</div>
+    <h2>How long, as roughly as you remember</h2>
+    <p class="muted">For each trip you choose how exact you are: just the year, a season, the months, or the exact dates. Rough ones look rough (dashed), exact ones solid, so the picture is honest. You can make a stay more exact any time later.</p></div>
+    <div class="card"><div class="totals">
+      <div class="tot"><b>${sw.length}</b><small>summers in Sweden<br>~${tot.swe} months</small></div>
+      <div class="tot"><b>${md.length}</b><small>winters on Madeira<br>~${tot.mad} months</small></div>
+      <div class="tot"><b>${other.length}</b><small>other trips<br>~${other.reduce((n,x)=>n+months(x),0)} months</small></div></div></div>
+    <div class="card"><h3>Your years, month by month</h3>
+      <div class="tlrow"><span></span><div class="months">${MON.map(m=>`<span>${m[0]}</span>`).join('')}</div><span></span></div>
+      <div class="tl">${rows}</div>
+      <div class="detail" id="detail">${det}</div>
+      <div class="qlegend">
+        <div><span class="bar q-dates"></span>Exact dates</div>
+        <div><span class="bar q-month"></span>Which months</div>
+        <div><span class="bar q-season"></span>Only the season</div>
+        <div><span class="some" style="font-size:12.5px"><b>Lisbon</b> sometime</span>&nbsp;Only the year</div>
+      </div></div>`;
+}
+
+function panelFlights(){
+  const fy=st.flightYear;
+  const list=FLIGHTS.filter(f=>fy==null||f.y===fy);
+  const dist=list.reduce((n,f)=>n+km(f.a,f.b),0);
+  const per={};FLIGHTS.forEach(f=>per[f.y]=(per[f.y]||0)+1);
+  const max=Math.max(...Object.values(per));
+  const cols=YEARS.map(y=>{
+    const known=y>=FLIGHTS_FROM,n=per[y]||0;
+    return `<button type="button" class="fcol ${fy===y?'on':''}" data-fy="${known?y:''}" ${known?'':'disabled'} aria-label="${y}: ${known?n+' flights':'not filled in yet'}">
+      ${known?`<span class="v">${n}</span><span class="b" style="height:${n/max*100}%"></span>`:`<span class="v muted">?</span><span class="b unk" style="height:38%"></span>`}</button>`;
+  }).join('');
+  const routes={};list.forEach(f=>{const k=[f.a,f.b].sort((a,b)=>P[a].home?-1:P[b].home?1:0).join('|');routes[k]=(routes[k]||0)+1;});
+  const rl=Object.entries(routes).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,n])=>{const [a,b]=k.split('|');return `<div><span>${esc(P[a].n)} ⇄ ${esc(P[b].n)}</span><span class="mono">${n}×</span></div>`;}).join('');
+  const knownYears=YEARS.filter(y=>y>=FLIGHTS_FROM).length;
+  return `<div class="card lead"><div class="eyebrow">Layer 3 · Flights</div>
+    <h2>${fy?`${list.length} flights in ${fy}`:`At least ${list.length} flights`}</h2>
+    <p class="muted">A flight is only <i>from</i>, <i>to</i> and a month. You fill in the years you know (here ${FLIGHTS_FROM}–${Y1}); older years stay hatched as "not filled in", so the totals honestly say "at least". Click a year to see its routes on the map.</p></div>
+    <div class="card"><div class="stats">
+      <div class="stat"><b class="mono">${list.length}</b><small>flights${fy?'':' (known years)'}</small></div>
+      <div class="stat"><b class="mono">${Math.round(dist/100)*100>=1000?(Math.round(dist/100)/10).toFixed(1)+'k':Math.round(dist)}</b><small>km in the air</small></div>
+      <div class="stat"><b class="mono">${(dist/40075).toFixed(1)}×</b><small>around the Earth</small></div></div>
+      <div><div class="fchart">${cols}</div><div class="fyears">${YEARS.map(y=>`<span>'${String(y).slice(2)}</span>`).join('')}</div></div>
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12.5px" class="muted"><span>${knownYears} of ${YEARS.length} years filled in</span>${fy?'<button type="button" class="btn" id="fall" style="padding:4px 12px;font-size:12.5px">Show all years</button>':''}</div></div>
+    <div class="card"><h3>Routes you fly most${fy?' in '+fy:''}</h3><div class="routes">${rl}</div></div>`;
+}
+
+let draft={place:'',year:2026,q:'year',season:'Summer',m1:6,m2:8,d1:'',d2:'',flights:''};
+function panelAdd(){
+  const yopts=[];for(let y=Y1;y>=2005;y--)yopts.push(`<option ${draft.year==y?'selected':''}>${y}</option>`);
+  const mo=(id,v)=>`<select id="${id}">${MON.map((m,i)=>`<option value="${i+1}" ${v==i+1?'selected':''}>${m}</option>`).join('')}</select>`;
+  const q=draft.q;
+  return `<div class="card lead"><div class="eyebrow">How you add a trip</div>
+    <h2>Two fields, and the rest when you know it</h2>
+    <p class="muted">Only <b>where</b> and <b>which year</b> are needed. That's Layer 1. Open the extra parts only if you remember more. Try it: the pin appears on the map. (In the mockup nothing is saved.)</p></div>
+    <div class="card"><form id="addform" novalidate>
+      <div class="row2">
+        <label class="f">Where?<span class="h">A place from your list, or click the map</span>
+          <input id="f-place" list="placelist" value="${esc(draft.place)}" autocomplete="off" placeholder="e.g. Sweden">
+          <datalist id="placelist">${Object.keys(P).filter(id=>!P[id].home).map(id=>`<option value="${esc(P[id].n)}">`).join('')}</datalist></label>
+        <label class="f">Which year?<span class="h">&nbsp;</span><select id="f-year">${yopts.join('')}</select></label>
+      </div>
+      <details id="d-when" ${q!=='year'?'open':''}><summary>When exactly? <small>optional · Layer 2</small></summary><div class="inner">
+        <div class="seg" role="radiogroup" aria-label="How exact">
+          ${[['year','Only the year'],['season','A season'],['month','Month(s)'],['dates','Exact dates']].map(([v,t])=>`<label><input type="radio" name="q" value="${v}" ${q===v?'checked':''}>${t}</label>`).join('')}
+        </div>
+        <div ${q==='season'?'':'hidden'}><select id="f-season" aria-label="Season">${['Spring','Summer','Autumn','Winter'].map(s=>`<option ${draft.season===s?'selected':''}>${s}</option>`).join('')}</select></div>
+        <div class="row2" ${q==='month'?'':'hidden'}><label class="f">From${mo('f-m1',draft.m1)}</label><label class="f">To${mo('f-m2',draft.m2)}</label></div>
+        <div class="row2" ${q==='dates'?'':'hidden'}><label class="f">Arrived<input type="date" id="f-d1" value="${draft.d1}"></label><label class="f">Left<input type="date" id="f-d2" value="${draft.d2}"></label></div>
+      </div></details>
+      <details id="d-fly" ${draft.flights?'open':''}><summary>Flights for this trip <small>optional · Layer 3</small></summary><div class="inner">
+        <label class="f">How many flights?<span class="h">Return trip from home = 2. A stopover counts as an extra flight.</span><input type="number" id="f-fl" min="0" max="20" value="${draft.flights}" inputmode="numeric"></label>
+      </div></details>
+      <div class="preview" id="preview"></div>
+      <div class="err" id="err" hidden></div>
+      <button class="btn" type="submit">Add to the map</button>
+    </form></div>`;
+}
+
+function readDraft(){
+  const g=id=>document.getElementById(id);
+  draft.place=g('f-place').value;draft.year=+g('f-year').value;
+  draft.q=(document.querySelector('input[name=q]:checked')||{}).value||'year';
+  draft.season=g('f-season').value;draft.m1=+g('f-m1').value;draft.m2=+g('f-m2').value;
+  draft.d1=g('f-d1').value;draft.d2=g('f-d2').value;draft.flights=g('f-fl').value;
+}
+function draftStay(){
+  const y=draft.year;let s,e,note;
+  if(draft.q==='season'){const M={Spring:[3,5],Summer:[6,8],Autumn:[9,11],Winter:[12,2]}[draft.season];s=[y,M[0]];e=[M[1]<M[0]?y+1:y,M[1]];}
+  else if(draft.q==='month'){s=[y,draft.m1];e=[draft.m2<draft.m1?y+1:y,draft.m2];}
+  else if(draft.q==='dates'&&draft.d1&&draft.d2){const a=new Date(draft.d1),b=new Date(draft.d2);s=[a.getFullYear(),a.getMonth()+1];e=[b.getFullYear(),b.getMonth()+1];note=`${a.getDate()} ${MON[a.getMonth()]} – ${b.getDate()} ${MON[b.getMonth()]}`;}
+  else {s=[y,1];e=[y,12];}
+  return {p:findPlace(draft.place)||'_new',s,e,q:(draft.q==='dates'&&!(draft.d1&&draft.d2))?'year':draft.q,note};
+}
+function updatePreview(){
+  if(!$('#preview'))return;
+  readDraft();
+  const s=draftStay();
+  const name=draft.place.trim()||'…';
+  const fl=draft.flights?` · ${draft.flights} ${draft.flights==1?'flight':'flights'}`:'';
+  $('#preview').innerHTML=`Will show as: <b>${esc(name)}</b> · ${esc(stayLabel(s))}${fl}`;
+  const id=findPlace(draft.place);
+  if(id){st.draft.lat=P[id].lat;st.draft.lon=P[id].lon;}
+  drawOverlay();
+}
+
+function wirePanel(){
+  if(st.tab==='places'){
+    document.querySelectorAll('.yrow').forEach(r=>{
+      const y=+r.dataset.year;
+      r.addEventListener('mouseenter',()=>{if(st.lockYear==null){st.selYear=y;mark();drawOverlay();}});
+      r.addEventListener('mouseleave',()=>{if(st.lockYear==null){st.selYear=null;mark();drawOverlay();}});
+      const tog=()=>{st.lockYear=st.lockYear===y?null:y;st.selYear=st.lockYear;mark();drawOverlay();};
+      r.addEventListener('click',tog);
+      r.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tog();}});
+    });
+    const mark=()=>document.querySelectorAll('.yrow').forEach(r=>{r.classList.toggle('on',+r.dataset.year===st.selYear);r.setAttribute('aria-pressed',+r.dataset.year===st.lockYear);});
+  }
+  if(st.tab==='stays'){
+    document.querySelectorAll('[data-stay]').forEach(b=>b.addEventListener('click',()=>{st.selStay=+b.dataset.stay;renderPanel();drawOverlay();}));
+  }
+  if(st.tab==='flights'){
+    document.querySelectorAll('.fcol[data-fy]').forEach(b=>b.addEventListener('click',()=>{if(!b.dataset.fy)return;const y=+b.dataset.fy;st.flightYear=st.flightYear===y?null:y;renderPanel();drawOverlay();}));
+    const fa=$('#fall');if(fa)fa.addEventListener('click',()=>{st.flightYear=null;renderPanel();drawOverlay();});
+  }
+  if(st.tab==='add'){
+    const form=$('#addform');
+    form.addEventListener('input',()=>{updatePreview();});
+    form.addEventListener('change',e=>{if(e.target.name==='q'){readDraft();renderPanel();}else updatePreview();});
+    form.addEventListener('submit',e=>{
+      e.preventDefault();readDraft();
+      const err=$('#err');
+      if(!draft.place.trim()){err.textContent='Type where you went, or click the map to place a pin.';err.hidden=false;return;}
+      let id=findPlace(draft.place);
+      if(!id){
+        if(st.draft.lat==null){err.textContent=`"${draft.place}" isn't on your list yet. Click the map where it is, and it becomes a new place.`;err.hidden=false;return;}
+        id='p'+Date.now();P[id]={n:draft.place.trim(),lat:st.draft.lat,lon:st.draft.lon};
+      }
+      const s=draftStay();s.p=id;STAYS.push(s);
+      const n=+draft.flights;
+      if(n>0&&draft.year>=FLIGHTS_FROM){for(let i=0;i<n;i++)FLIGHTS.push(F(draft.year,s.s[1],i%2?id:'home',i%2?'home':id));}
+      toast(`Added ${P[id].n}, ${stayLabel(s)}. This is only the mockup: it's gone when you reload.`);
+      draft={place:'',year:draft.year,q:'year',season:'Summer',m1:6,m2:8,d1:'',d2:'',flights:''};
+      st.draft={lat:null,lon:null};st.selPlace=id;st.lockYear=st.selYear=s.s[0];
+      location.hash='places';
+    });
+    updatePreview();
+  }
+}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,4500);}
+
+/* ---------- routing ---------- */
+const TABS=['places','stays','flights','add'];
+function route(){
+  const h=location.hash.slice(1);st.tab=TABS.includes(h)?h:'places';
+  document.querySelectorAll('nav.layers a').forEach(a=>a.toggleAttribute('aria-current',false));
+  const cur=document.querySelector(`nav.layers a[data-tab="${st.tab}"]`);if(cur)cur.setAttribute('aria-current','page');
+  $('#mapcard').classList.toggle('picking',st.tab==='add');
+  renderPanel();
+  if(st.tab==='flights'&&curView==='europe'&&FLIGHTS.some(f=>f.a==='nam'||f.b==='nam')&&st.flightYear==null) goView('all');
+  else if(st.tab!=='flights'&&curView==='all'&&st.tab!=='add') goView('europe');
+  else drawOverlay();
+}
+addEventListener('hashchange',route);
+addEventListener('resize',()=>drawOverlay());
+const mq=matchMedia('(prefers-color-scheme: dark)');mq.addEventListener&&mq.addEventListener('change',()=>{renderPanel();drawOverlay();});
+new MutationObserver(()=>{renderPanel();drawOverlay();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+setVB(vbOf(VIEWS.europe));
+route();
+</script>
