@@ -2,10 +2,15 @@
 
 Steff's own project **Travel Years**: a map of every place she travelled to since about 2011 (mostly Europe, a few times Africa). Not the Hub, not the Madeira hike map (`/home/steff/my-maps`): never mix them.
 
-## Where it runs (to be built)
+Read `README.md` first: what lives where, the data shape, and **how to enter what Steff tells in the chat** (`tools/travels.py`).
+
+## Where it runs (built 19 Dec 2026)
 - Code: `/home/steff/mytravels`, GitHub `Steff-6-2/mytravels` (private). Remote `git@github-mytravels:Steff-6-2/mytravels.git` (deploy key `~/.ssh/mytravels_deploy`, write access, works).
 - Names: everything is **mytravels** without a dash (folder, GitHub, address, service). The Claude app entry is "My Travels (Steff)".
-- Address: **https://mytravels.guideofmadeira.com**. The A record points to this server (159.173.139.209). Still to do: nginx server block, certificate, its own service user and systemd service, `data/` outside git and in the nightly backup, password login. Build it like my-maps (Python standard library, `public/` + `/api`).
+- Live at **https://mytravels.guideofmadeira.com** (password): nginx serves `public/`, `/api` goes to `server/app.py` (port 8791), run by `mytravels.service` as the user `mytravels`. `data/` is not in git; `/home` is in the nightly backup.
+
+## Entering data
+Steff mostly enters her travels by talking to Claude in the chat (voice to text). Follow the steps in `README.md`: read `show` first, keep her precision honest, ask instead of guessing, dry run, show her the list, apply. She can also add and fix things herself on the page (Add & edit).
 
 ## What Steff agreed (19 Dec 2026)
 - Mockup: https://claude.ai/artifact/ELSWNpwAwSvG8Q5JpCoaqA (source here: `mockup.src.html`, the map outlines come from world-atlas countries-50m).

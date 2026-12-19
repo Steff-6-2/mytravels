@@ -1,0 +1,23 @@
+# The server part of Travel Years: /etc/systemd/system/mytravels.service
+# Runs as its own user, may write only data/, sees the rest of /home read-only.
+[Unit]
+Description=Travel Years (mytravels) API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=mytravels
+Group=mytravels
+ExecStart=/usr/bin/python3 /home/steff/mytravels/server/app.py
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/steff/mytravels/data
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
