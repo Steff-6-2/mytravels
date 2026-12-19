@@ -140,8 +140,8 @@ function mineView() {
   const ps = D.places.filter(p => D.stays.some(s => s.place === p.id) || D.flights.some(f => f.from === p.id || f.to === p.id) || p.id === D.home);
   if (!ps.length) return VIEWS.europe;
   let w = Math.min(...ps.map(p => p.lon)), e = Math.max(...ps.map(p => p.lon)), s = Math.min(...ps.map(p => p.lat)), n = Math.max(...ps.map(p => p.lat));
-  const px = Math.max(2, (e - w) * .12), py = Math.max(2, (n - s) * .12);
-  return { w: w - px, e: e + px, s: s - py, n: n + py };
+  const px = Math.max(2, (e - w) * .12), py = Math.max(2.5, (n - s) * .14);
+  return { w: w - px, e: e + px, s: s - py * 1.8, n: n + py }; // more room at the bottom, under the legend
 }
 function animateTo(to, animate = true) {
   if (!animate || !vb || matchMedia('(prefers-reduced-motion: reduce)').matches) { setVB(to); drawOverlay(); return; }
