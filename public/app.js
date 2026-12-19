@@ -451,7 +451,7 @@ function panelFlights() {
   const allKnown = fy != null ? known.has(fy) : YEARS.every(y => known.has(y));
   const byY = {}; for (const f of list) (byY[f.year] = byY[f.year] || []).push(f);
   const flist = Object.keys(byY).sort((a, b) => b - a).map(y => `<h4>${y} · ${byY[y].length} ${byY[y].length === 1 ? 'flight' : 'flights'}${known.has(+y) ? '' : ' (not all entered)'}</h4>`
-    + byY[y].sort((a, b) => flightKey(a).localeCompare(flightKey(b))).map(f => `<button type="button" class="it" data-edit-flight="${esc(f.id)}"><span>${esc(P[f.from]?.name)} → ${esc(P[f.to]?.name)}${f.note ? ` <small>· ${esc(f.note)}</small>` : ''}</span><small>${esc(flightWhen(f))}</small></button>`).join('')).join('');
+    + groupLegs(byY[y].sort((a, b) => flightKey(a).localeCompare(flightKey(b)))).map(L => `<button type="button" class="it" data-edit-flight="${esc(L[0].id)}"><span>${esc(legNames(L))}${L.length > 1 ? ` <small>· ${L.length} flights</small>` : ''}${L.map(l => l.note).filter(Boolean).map(n => ` <small>· ${esc(n)}</small>`).join('')}</span><small>${esc(flightWhen(L[0]))}</small></button>`).join('')).join('');
   const big = d => d >= 1000 ? (Math.round(d / 100) / 10).toFixed(1) + 'k' : String(Math.round(d));
   return `<div class="card lead"><div class="eyebrow">Layer 3 · Flights</div>
     <h2>${fy ? `${allKnown ? '' : 'At least '}${list.length} ${list.length === 1 ? 'flight' : 'flights'} in ${fy}` : `${allKnown ? '' : 'At least '}${list.length} ${list.length === 1 ? 'flight' : 'flights'}`}</h2>
@@ -502,9 +502,33 @@ function journey(y) {
     out.push(it);
     if (it.t === 'stay') { at = it.s.place; since = endOf(it.s); } else { at = it.f.to; since = flightDate(it.f); }
   }
-  let n = 0; for (const it of out) if (it.t === 'stay') it.n = ++n;
+  // a short drive to or from an airport is no stop of its own
+  const kept = out.filter((it, i) => !(it.t === 'move' && km(it.from, it.to) < 150 && (out[i - 1]?.t === 'flight' || out[i + 1]?.t === 'flight')));
+  kept.forEach((it, i) => { if (it.t === 'move' && kept[i + 1]?.t === 'stay') it.via = kept[i + 1].s.via; });
+  const res = [];
+  for (const it of kept) {
+    const prev = res[res.length - 1];
+    if (it.t === 'flight' && prev && (prev.t === 'flight' || prev.t === 'trip')) {
+      const legs = prev.t === 'trip' ? prev.legs : [prev.f];
+      if (connects(legs[legs.length - 1], it.f)) { res[res.length - 1] = { t: 'trip', id: legs[0].id, legs: [...legs, it.f] }; continue; }
+    }
+    res.push(it);
+  }
+  let n = 0; for (const it of res) if (it.t === 'stay') it.n = ++n;
+  return res;
+}
+// two flights on the same day (or overnight) where the second leaves from where the first landed: one trip with a change
+function connects(a, b) {
+  if (a.to !== b.from) return false;
+  if (a.date && b.date) return Math.abs(dayDiff(a.date, b.date)) <= 1;
+  return !a.date && !b.date && a.year === b.year && a.month && a.month === b.month;
+}
+function groupLegs(fs) { // fs in order → [[leg, leg], [leg], …]
+  const out = [];
+  for (const f of fs) { const last = out[out.length - 1]; if (last && connects(last[last.length - 1], f)) last.push(f); else out.push([f]); }
   return out;
 }
+const legNames = legs => [legs[0].from, ...legs.map(l => l.to)].map(id => P[id]?.name).join(' → ');
 function journeyYears() { return YEARS.filter(y => D.stays.some(s => yearsOf(s).includes(y)) || D.flights.some(f => f.year === y)); }
 function yearView(y) {
   const ids = new Set(); for (const it of journey(y)) { if (it.t === 'stay') ids.add(it.s.place); else if (it.t === 'flight') { ids.add(it.f.from); ids.add(it.f.to); } else { ids.add(it.from); ids.add(it.to); } }
@@ -521,11 +545,17 @@ function drawJourney(k) {
   const stops = {}; // place -> stop numbers
   for (const it of list) if (it.t === 'stay') (stops[it.s.place] = stops[it.s.place] || []).push(it.n);
   const pts = new Set(Object.keys(stops));
-  for (const it of list) { if (it.t === 'flight') { pts.add(it.f.from); pts.add(it.f.to); } if (it.t === 'move') { pts.add(it.from); pts.add(it.to); } }
+  const segs = []; // [from, to, kind, item id]
+  for (const it of list) {
+    if (it.t === 'flight') segs.push([it.f.from, it.f.to, 'flight', it.id]);
+    if (it.t === 'trip') for (const l of it.legs) segs.push([l.from, l.to, 'flight', it.id]);
+    if (it.t === 'move') segs.push([it.from, it.to, 'move', it.id]);
+  }
+  for (const [a, b] of segs) { pts.add(a); pts.add(b); }
   if (st.jRoute) {
-    for (const it of list) {
-      if (it.t === 'stay') continue;
-      const a = P[it.t === 'flight' ? it.f.from : it.from], b = P[it.t === 'flight' ? it.f.to : it.to]; if (!a || !b) continue;
+    for (const [ia, ib, kind, sid] of segs) {
+      const it = { t: kind, id: sid };
+      const a = P[ia], b = P[ib]; if (!a || !b) continue;
       const A = proj(a.lon, a.lat), B = proj(b.lon, b.lat);
       const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2, dx = B[0] - A[0], dy = B[1] - A[1];
       const bend = it.t === 'flight' ? .18 : .08, cx = mx - dy * bend, cy = my + dx * bend;
@@ -536,7 +566,8 @@ function drawJourney(k) {
   }
   const selPlaces = new Set();
   const si = list.find(it => it.id === sel);
-  if (si) { if (si.t === 'stay') selPlaces.add(si.s.place); else if (si.t === 'flight') { selPlaces.add(si.f.from); selPlaces.add(si.f.to); } else { selPlaces.add(si.from); selPlaces.add(si.to); } }
+  if (si) for (const [a, b, , sid] of segs) if (sid === si.id) { selPlaces.add(a); selPlaces.add(b); }
+  if (si && si.t === 'stay') selPlaces.add(si.s.place);
   // stops first, so their labels get the good spots; labels that would sit on another move aside or stay out
   const order = [...pts].sort((a, b) => (!!stops[b] - !!stops[a]) || (selPlaces.has(b) - selPlaces.has(a)));
   const place = labelPlacer(k);
@@ -569,13 +600,20 @@ function itemRow(it) {
     if (on) row += `<dl class="jdetail"><dt>From</dt><dd>${esc(a?.name)}${a?.country ? ', ' + esc(a.country) : ''}</dd><dt>To</dt><dd>${esc(b?.name)}${b?.country ? ', ' + esc(b.country) : ''}</dd>
       <dt>When</dt><dd>${esc(flightWhen(f))}</dd><dt>Distance</dt><dd>~${Math.round(km(f.from, f.to)).toLocaleString('en')} km</dd>
       ${f.note ? `<dt>Note</dt><dd>${esc(f.note)}</dd>` : ''}<dt></dt><dd><button type="button" class="link" data-edit-flight="${esc(f.id)}">Edit this flight</button></dd></dl>`;
+  } else if (it.t === 'trip') {
+    const L = it.legs, f = L[0], total = L.reduce((n, l) => n + km(l.from, l.to), 0);
+    const via = L.slice(0, -1).map(l => P[l.to]?.name).join(', ');
+    row = `<button type="button" class="jit fl ${on ? 'on' : ''}" data-j="${esc(it.id)}"><span class="ic plane" aria-hidden="true">✈</span>
+      <span>${esc(legNames(L))} <small>· change in ${esc(via)}</small></span><span class="dur">${esc(f.date ? shortDate(f.date) : f.month ? MON[f.month - 1] : '')}</span></button>`;
+    if (on) row += `<dl class="jdetail"><dt>Trip</dt><dd>${esc(legNames(L))}</dd><dt>When</dt><dd>${esc(flightWhen(f))}</dd><dt>Distance</dt><dd>~${Math.round(total).toLocaleString('en')} km in ${L.length} flights</dd>
+      ${L.map((l, i) => `<dt>Flight ${i + 1}</dt><dd>${esc(P[l.from]?.name)} → ${esc(P[l.to]?.name)}${l.note ? ' · ' + esc(l.note) : ''} · <button type="button" class="link" data-edit-flight="${esc(l.id)}">edit</button></dd>`).join('')}</dl>`;
   } else {
     const a = P[it.from], b = P[it.to], days = it.a && it.b ? dayDiff(it.a, it.b) : null;
     const w = it.a && it.b ? (it.a === it.b ? shortDate(it.a) : `${shortDate(it.a)} – ${shortDate(it.b)}`) : '';
     row = `<button type="button" class="jit move ${on ? 'on' : ''}" data-j="${esc(it.id)}"><span class="ic road" aria-hidden="true">⋯</span>
-      <span><small>${esc(a?.name)} → ${esc(b?.name)}, not by plane</small></span><span class="dur">${esc(w)}</span></button>`;
+      <span><small>${esc(a?.name)} → ${esc(b?.name)}${it.via ? ` · <b>${esc(it.via)}</b>` : ', not by plane'}</small></span><span class="dur">${esc(w)}</span></button>`;
     if (on) row += `<dl class="jdetail"><dt>From</dt><dd>${esc(a?.name)}</dd><dt>To</dt><dd>${esc(b?.name)}</dd>${w ? `<dt>When</dt><dd>${esc(w)}${days ? ` (${days} days)` : ''}</dd>` : ''}
-      <dt>Straight line</dt><dd>~${Math.round(km(it.from, it.to)).toLocaleString('en')} km</dd><dt></dt><dd class="muted">No flight entered between these stays: by van, ferry, train… Road trips can come in later.</dd></dl>`;
+      ${it.via ? `<dt>How</dt><dd>${esc(it.via)}</dd>` : ''}<dt>Straight line</dt><dd>~${Math.round(km(it.from, it.to)).toLocaleString('en')} km</dd><dt></dt><dd class="muted">${it.via ? 'The road itself can be drawn later, from your road trip map.' : 'No flight entered between these stays. Add how you got there in the next stay (Edit).'}</dd></dl>`;
   }
   return row;
 }
@@ -584,7 +622,7 @@ function panelJourney() {
   const ys = journeyYears();
   if (st.jYear == null || !ys.includes(st.jYear)) st.jYear = ys[ys.length - 1] ?? THIS_YEAR;
   const list = journey(st.jYear);
-  const stays = list.filter(i => i.t === 'stay'), fl = list.filter(i => i.t === 'flight');
+  const stays = list.filter(i => i.t === 'stay'), fl = list.flatMap(i => i.t === 'flight' ? [i.f] : i.t === 'trip' ? i.legs : []);
   const places = new Set(stays.map(i => i.s.place)).size;
   const pick = YEARS.slice().reverse().map(y => `<button type="button" data-jy="${y}" aria-pressed="${st.jYear === y}" ${ys.includes(y) ? '' : 'disabled'}>${y}</button>`).join('');
   return `<div class="card lead"><div class="eyebrow">Journeys · one year in order</div>
@@ -598,12 +636,12 @@ function panelJourney() {
 /* ---------- Add & edit ---------- */
 // st.form is what's being edited: {kind:'stay'|'flight'|'place', id?, ...fields, picks:{...}}
 function newStayForm(placeId) {
-  return { kind: 'stay', q: 'year', year: THIS_YEAR, season: 'summer', m1: 6, y1: THIS_YEAR, m2: 8, y2: THIS_YEAR, d1: '', d2: '', still: false, note: '',
+  return { kind: 'stay', q: 'year', year: THIS_YEAR, season: 'summer', m1: 6, y1: THIS_YEAR, m2: 8, y2: THIS_YEAR, d1: '', d2: '', still: false, note: '', via: '',
     pick: picker(placeId), wantsSpot: true };
 }
 function picker(id) { return { text: id && P[id] ? P[id].name : '', id: id && P[id] ? id : null, found: null, spot: null, country: '' }; }
 function stayForm(s) {
-  const f = newStayForm(s.place); f.id = s.id; f.q = s.q; f.note = s.note || '';
+  const f = newStayForm(s.place); f.id = s.id; f.q = s.q; f.note = s.note || ''; f.via = s.via || '';
   if (s.q === 'year' || s.q === 'season') { f.year = s.year; if (s.season) f.season = s.season; }
   if (s.q === 'months') { f.y1 = +s.from.slice(0, 4); f.m1 = +s.from.slice(5, 7); f.y2 = +s.to.slice(0, 4); f.m2 = +s.to.slice(5, 7); }
   if (s.q === 'dates') { f.d1 = s.from; f.d2 = s.to || ''; f.still = !s.to; }
@@ -672,6 +710,7 @@ function panelEdit() {
         <div class="row2"><label class="f">Arrived<input type="date" id="f-d1" value="${esc(f.d1)}"></label><label class="f">Left<input type="date" id="f-d2" value="${esc(f.d2)}" ${f.still ? 'disabled' : ''}></label></div>
         <label class="check"><input type="checkbox" id="f-still" ${f.still ? 'checked' : ''}> I'm still there</label>
       </div>
+      <label class="f">How you got there <span class="h">optional, only if not by plane: e.g. "van road trip, ferry on 20 May"</span><input id="f-via" value="${esc(f.via)}" maxlength="200"></label>
       <label class="f">Note <span class="h">optional</span><input id="f-note" value="${esc(f.note)}" maxlength="500"></label>
       <div class="err" id="err" hidden></div>
       <div class="btns"><button class="btn" type="submit">${f.id ? 'Save changes' : 'Add to the map'}</button>
@@ -783,7 +822,7 @@ function readStay() {
   f.q = ($('input[name=q]:checked') || {}).value || 'year';
   f.year = +g('f-year').value; f.season = g('f-season').value;
   f.m1 = +g('f-m1').value; f.y1 = +g('f-y1').value; f.m2 = +g('f-m2').value; f.y2 = +g('f-y2').value;
-  f.d1 = g('f-d1').value; f.d2 = g('f-d2').value; f.still = g('f-still').checked; f.note = g('f-note').value;
+  f.d1 = g('f-d1').value; f.d2 = g('f-d2').value; f.still = g('f-still').checked; f.note = g('f-note').value; f.via = g('f-via').value;
 }
 function stayFromForm() {
   const f = st.form, s = { q: f.q };
@@ -796,6 +835,7 @@ function stayFromForm() {
     s.from = f.d1;
     if (!f.still) { if (!f.d2) return { err: 'Choose the day you left, or tick "I\'m still there".' }; if (f.d2 < f.d1) return { err: 'The stay ends before it starts.' }; s.to = f.d2; }
   }
+  if (f.via.trim()) s.via = f.via.trim();
   if (f.note.trim()) s.note = f.note.trim();
   return s;
 }

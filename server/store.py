@@ -9,7 +9,8 @@ The data shape (data/travels.json):
   "saved": "2026-12-19T20:00:00.123456+00:00",   # version stamp, changes on every save
   "home": "bad-reichenhall",                      # id of the place marked as home
   "places":  [{"id", "name", "country", "lat", "lon", "color"?, "note"?}],
-  "stays":   [{"id", "place", "q", "year"?, "season"?, "from"?, "to"?, "note"?}],
+  "stays":   [{"id", "place", "q", "year"?, "season"?, "from"?, "to"?, "via"?, "note"?}],
+              # "via": how she got there when not by plane, e.g. "van road trip, ferry on 20 May"
   "flights": [{"id", "from", "to", "year", "month"? | "date"? | "season"?, "note"?}],
   "flightYears": [2023, 2024]                     # years whose flights are all filled in
 }
@@ -149,6 +150,8 @@ def check(d: dict) -> dict:
             t["from"] = a
             if b:
                 t["to"] = b
+        if _text(s.get("via")):
+            t["via"] = _text(s.get("via"), 200)
         if _text(s.get("note")):
             t["note"] = _text(s.get("note"))
         sids.add(t["id"])

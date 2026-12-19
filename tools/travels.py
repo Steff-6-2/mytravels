@@ -16,7 +16,8 @@ Places can be named by id or by name. Changes run in order, so add a place befor
   {"op": "stay", "place": "Funchal", "q": "year", "year": 2014}
   {"op": "stay", "place": "Funchal", "q": "season", "year": 2019, "season": "winter"}   # Dec 2019 - Feb 2020
   {"op": "stay", "place": "Funchal", "q": "months", "from": "2021-01", "to": "2021-03"}
-  {"op": "stay", "place": "Funchal", "q": "dates", "from": "2021-11-14", "to": "2022-03-20", "note": "..."}
+  {"op": "stay", "place": "Funchal", "q": "dates", "from": "2021-11-14", "to": "2022-03-20", "via": "van road trip", "note": "..."}
+        ("via": how she got there when not by plane; shown on the line before this stay in Journeys)
         adds a stay; with "id" it replaces that stay's fields (q, year, season, from, to, note, place)
   {"op": "flight", "from": "Munich", "to": "Funchal", "year": 2023, "month": 11}   # or "date": "2023-11-18", or "season": "spring"
         add "back": true for the return flight too (same month unless "backMonth"/"backDate" given)
@@ -105,7 +106,7 @@ def apply(d, ops):
                     else:
                         p[k] = o[k]
         elif op == "stay":
-            fields = {k: o[k] for k in ("q", "year", "season", "from", "to", "note") if k in o}
+            fields = {k: o[k] for k in ("q", "year", "season", "from", "to", "via", "note") if k in o}
             if "place" in o:
                 fields["place"] = find_place(d, o["place"])["id"]
             if o.get("id"):
@@ -188,7 +189,7 @@ def show(d):
             continue
         print(f"── {y}")
         for s in sorted(by.get(y, []), key=sort_key):
-            note = f"  ({s['note']})" if s.get("note") else ""
+            note = (f"  via: {s['via']}" if s.get("via") else "") + (f"  ({s['note']})" if s.get("note") else "")
             print(f"   {P[s['place']]['name']:<24} {when(s):<34} [{s['id']}]{note}")
         for f in sorted(fl.get(y, []), key=lambda f: (f.get("date") or "", f.get("month") or 0)):
             m = f.get("date") or (MON[f["month"] - 1] if f.get("month") else f.get("season", ""))
