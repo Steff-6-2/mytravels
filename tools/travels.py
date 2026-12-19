@@ -18,7 +18,7 @@ Places can be named by id or by name. Changes run in order, so add a place befor
   {"op": "stay", "place": "Funchal", "q": "months", "from": "2021-01", "to": "2021-03"}
   {"op": "stay", "place": "Funchal", "q": "dates", "from": "2021-11-14", "to": "2022-03-20", "note": "..."}
         adds a stay; with "id" it replaces that stay's fields (q, year, season, from, to, note, place)
-  {"op": "flight", "from": "Munich", "to": "Funchal", "year": 2023, "month": 11}   # or "date": "2023-11-18"
+  {"op": "flight", "from": "Munich", "to": "Funchal", "year": 2023, "month": 11}   # or "date": "2023-11-18", or "season": "spring"
         add "back": true for the return flight too (same month unless "backMonth"/"backDate" given)
   {"op": "delete", "id": "s1a2b3c4"}           # a stay, a flight, or a place nothing uses any more
   {"op": "home", "place": "Bad Reichenhall"}
@@ -135,6 +135,8 @@ def apply(d, ops):
                     f["date"] = dt
                 elif m:
                     f["month"] = m
+                elif o.get("season"):
+                    f["season"] = o["season"]
                 if o.get("note"):
                     f["note"] = o["note"]
                 d["flights"].append(f)
@@ -189,7 +191,7 @@ def show(d):
             note = f"  ({s['note']})" if s.get("note") else ""
             print(f"   {P[s['place']]['name']:<24} {when(s):<34} [{s['id']}]{note}")
         for f in sorted(fl.get(y, []), key=lambda f: (f.get("date") or "", f.get("month") or 0)):
-            m = f.get("date") or (MON[f["month"] - 1] if f.get("month") else "")
+            m = f.get("date") or (MON[f["month"] - 1] if f.get("month") else f.get("season", ""))
             print(f"   ✈ {P[f['from']]['name']} → {P[f['to']]['name']} {m} [{f['id']}]")
 
 

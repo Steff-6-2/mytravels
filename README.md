@@ -11,7 +11,7 @@ Steff's map of every place she travelled to since about 2011. Live at **https://
 - `data/` (not in git, owned by `mytravels`): `travels.json`, `backups/` (last 100 versions), `auth.json` (password hash), `secret.key`. Don't print `auth.json` or `secret.key`. `/home` is in the nightly `hub-backup`.
 
 ## The data
-Places (`id`, `name`, `country`, `lat`, `lon`, optional `color` for Layer 2, `note`), stays (a place plus how exact: `year` / `season` / `months` / `dates`), flights (`from`, `to`, `year`, optional `month` or `date`), `home` (a place id, Bad Reichenhall) and `flightYears` (years whose flights are all entered; the others count as "at least"). Full description at the top of `server/store.py`.
+Places (`id`, `name`, `country`, `lat`, `lon`, optional `color` for Layer 2, `note`), stays (a place plus how exact: `year` / `season` / `months` / `dates`), flights (`from`, `to`, `year`, optional `month`, `date` or `season`), `home` (a place id, Bad Reichenhall) and `flightYears` (years whose flights are all entered; the others count as "at least"). Full description at the top of `server/store.py`.
 
 Winter of a year means December of that year to February of the next ("Winter 2025–26" is `"year": 2025, "season": "winter"`).
 

@@ -10,7 +10,7 @@ The data shape (data/travels.json):
   "home": "bad-reichenhall",                      # id of the place marked as home
   "places":  [{"id", "name", "country", "lat", "lon", "color"?, "note"?}],
   "stays":   [{"id", "place", "q", "year"?, "season"?, "from"?, "to"?, "note"?}],
-  "flights": [{"id", "from", "to", "year", "month"?, "date"?, "note"?}],
+  "flights": [{"id", "from", "to", "year", "month"? | "date"? | "season"?, "note"?}],
   "flightYears": [2023, 2024]                     # years whose flights are all filled in
 }
 A stay's "q" says how exact it is:
@@ -171,6 +171,10 @@ def check(d: dict) -> dict:
             if not isinstance(f["month"], int) or not 1 <= f["month"] <= 12:
                 raise Bad(f"{what}: the month is not right.")
             g["month"] = f["month"]
+        elif f.get("season"):
+            if f["season"] not in SEASONS:
+                raise Bad(f"{what}: the season is not right.")
+            g["season"] = f["season"]
         if _text(f.get("note")):
             g["note"] = _text(f.get("note"))
         fids.add(g["id"])

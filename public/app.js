@@ -13,6 +13,7 @@ const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const QNAME = { dates: 'exact dates', months: 'months', season: 'season', year: 'year only' };
 const PALETTE = ['#2a6fd6', '#17875a', '#d9822b', '#7a5cc7', '#0f8b8d', '#c0392b', '#8a6d3b'];
 const THIS_YEAR = new Date().getFullYear();
+const pad2 = n => String(n).padStart(2, '0');
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const uid = p => p + Math.random().toString(16).slice(2, 10);
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -110,7 +111,9 @@ function years() {
   YEARS = []; for (let y = Y0; y <= Y1; y++) YEARS.push(y);
 }
 const yearColor = y => { const t = Y1 > Y0 ? (y - Y0) / (Y1 - Y0) : 0; return `hsl(${Math.round(175 + t * 170)} 64% 48%)`; };
-const placeColor = id => (P[id] && P[id].color) || css('--oth');
+// places without a colour of their own get one from this list, in the order they were added
+const AUTO = ['#b04f93', '#d9822b', '#7a5cc7', '#0f8b8d', '#c0392b', '#8a6d3b', '#3d8f2f', '#d1477a', '#4a6fa5', '#b8860b', '#6b4fa0', '#2b9c8f'];
+const placeColor = id => { const p = P[id]; if (!p) return css('--oth'); if (p.color) return p.color; const i = D.places.filter(x => !x.color).findIndex(x => x.id === id); return AUTO[i % AUTO.length]; };
 function km(a, b) {
   const r = Math.PI / 180, A = P[a], B = P[b];
   const d = Math.sin((B.lat - A.lat) * r / 2) ** 2 + Math.cos(A.lat * r) * Math.cos(B.lat * r) * Math.sin((B.lon - A.lon) * r / 2) ** 2;
@@ -188,15 +191,29 @@ const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag)
 const arcPath = (cx, cy, r, a0, a1) => { const p0 = [cx + r * Math.sin(a0), cy - r * Math.cos(a0)], p1 = [cx + r * Math.sin(a1), cy - r * Math.cos(a1)]; return `M${p0[0]},${p0[1]}A${r},${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p1[0]},${p1[1]}`; };
 function label(x, y, text, k, size = 12) { const t = el('text', { x, y, class: 'lbl', 'font-size': size * k, 'stroke-width': 3 * k }); t.textContent = text; return t; }
 const zoomedIn = () => vb.w < 14;
+// labels that would sit on another move aside, or stay out (unless they must show)
+function labelPlacer(k) {
+  const boxes = [];
+  return (x, y, text, size = 12, must = false) => {
+    const w = text.length * size * .58 * k, h = size * 1.1 * k, r = 10 * k;
+    for (const [dx, dy, anchor] of [[r, 4 * k, 'start'], [-r, 4 * k, 'end'], [r * .6, -r * .9, 'start'], [r * .6, r * 1.5, 'start'], [-r * .6, -r * .9, 'end'], [-r * .6, r * 1.5, 'end']]) {
+      const bx = anchor === 'start' ? x + dx : x + dx - w, by = y + dy - h * .8;
+      if (!boxes.some(b => bx < b[0] + b[2] && bx + w > b[0] && by < b[1] + b[3] && by + h > b[1])) {
+        boxes.push([bx, by, w, h]); const t = label(x + dx, y + dy, text, k, size); t.setAttribute('text-anchor', anchor); return;
+      }
+    }
+    if (must) label(x + r, y + 4 * k, text, k, size);
+  };
+}
 function homeMark(k) {
   const h = P[D.home]; if (!h) return;
   const [x, y] = proj(h.lon, h.lat);
   const g = el('g', { class: 'pin', role: 'img', 'aria-label': 'Home: ' + h.name });
   el('rect', { x: x - 4.5 * k, y: y - 4.5 * k, width: 9 * k, height: 9 * k, fill: css('--home'), stroke: css('--surface'), 'stroke-width': 1.2 * k, transform: `rotate(45 ${x} ${y})` }, g);
-  if (zoomedIn() || st.tab === 'flights') label(x + 9 * k, y + 4 * k, h.name, k);
+  if (zoomedIn() && st.tab !== 'flights') label(x + 9 * k, y + 4 * k, h.name, k);
 }
 
-const st = { tab: 'places', selYear: null, lockYear: null, selPlace: null, selStay: null, flightYear: null, sub: 'stay', form: null };
+const st = { jYear: null, jSel: null, jRoute: true, tab: 'places', selYear: null, lockYear: null, selPlace: null, selStay: null, flightYear: null, sub: 'stay', form: null };
 
 function placesByYear() {
   const m = new Map();
@@ -210,8 +227,9 @@ function drawOverlay() {
   const k = unitsPerPx();
   if (st.tab === 'stays') drawStayPins(k);
   else if (st.tab === 'flights') drawFlights(k);
+  else if (st.tab === 'journey') drawJourney(k);
   else drawPins(k);
-  homeMark(k);
+  if (st.tab !== 'journey') homeMark(k);
   const f = st.tab === 'edit' && st.form;
   const spot = f && f.spot;
   if (spot) {
@@ -272,7 +290,7 @@ function drawStayPins(k) {
 function drawFlights(k) {
   const list = D.flights.filter(f => st.flightYear == null || f.year === st.flightYear);
   const routes = {}, used = new Set();
-  for (const f of list) { const key = [f.from, f.to].sort().join('|'); routes[key] = (routes[key] || 0) + 1; }
+  for (const f of list) { const key = f.from + '|' + f.to; routes[key] = (routes[key] || 0) + 1; }
   for (const key in routes) {
     const [a, b] = key.split('|'); used.add(a); used.add(b);
     if (!P[a] || !P[b]) continue;
@@ -280,12 +298,15 @@ function drawFlights(k) {
     const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2, dx = B[0] - A[0], dy = B[1] - A[1];
     const cx = mx - dy * .18, cy = my + dx * .18;
     el('path', { d: `M${A[0]},${A[1]}Q${cx},${cy} ${B[0]},${B[1]}`, fill: 'none', stroke: css('--accent'), 'stroke-width': 1.2 + Math.min(routes[key], 12) * .55, 'stroke-opacity': .75, 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round' });
+    arrowHead(A, B, cx, cy, k, css('--accent'), 1);
   }
+  const place = labelPlacer(k);
+  if (P[D.home]) { const [x, y] = proj(P[D.home].lon, P[D.home].lat); place(x, y, P[D.home].name, 12, true); }
   for (const id of used) {
     if (!P[id] || id === D.home) continue;
     const [x, y] = proj(P[id].lon, P[id].lat);
     el('circle', { cx: x, cy: y, r: 4 * k, fill: css('--surface'), stroke: css('--accent'), 'stroke-width': 2 * k });
-    label(x + 8 * k, y + 4 * k, P[id].name, k);
+    place(x, y, P[id].name, 12, false);
   }
 }
 
@@ -304,9 +325,10 @@ function legend() {
   const L = $('#legend');
   const home = `<span><span class="sw" style="background:var(--home);border-radius:1px;transform:rotate(45deg);width:8px;height:8px"></span>Home</span>`;
   if (st.tab === 'stays') {
-    const col = D.places.filter(p => p.color && D.stays.some(s => s.place === p.id));
-    L.innerHTML = col.map(p => `<span><span class="sw" style="background:${esc(p.color)}"></span>${esc(p.name)}</span>`).join('') + `<span><span class="sw" style="background:var(--oth)"></span>${col.length ? 'Other places' : 'Places'}</span><span>Size = time spent there</span>`;
-  } else if (st.tab === 'flights') L.innerHTML = `<span>Line thickness = how often you flew that route</span>${home}`;
+    const tot = stayTotals(), top = Object.keys(tot).sort((a, b) => tot[b] - tot[a]);
+    L.innerHTML = top.slice(0, 7).map(id => `<span><span class="sw" style="background:${esc(placeColor(id))}"></span>${esc(P[id].name)}</span>`).join('') + (top.length > 7 ? `<span class="muted">+ ${top.length - 7} more</span>` : '') + `<span>Size = time spent there</span>`;
+  } else if (st.tab === 'journey') L.innerHTML = `<span>Numbers = stops in order</span><span><span class="sw" style="background:var(--accent);border-radius:1px;height:3px;width:16px"></span>Flight</span><span><span class="sw" style="border-top:2px dashed var(--muted);border-radius:0;height:0;width:16px"></span>Not by plane</span>`;
+  else if (st.tab === 'flights') L.innerHTML = `<span>Arrow = direction · thicker = flown more often</span>${home}`;
   else {
     const ramp = `<span class="yramp" style="background:linear-gradient(90deg,${yearColor(Y0)},${yearColor((Y0 + Y1) / 2)},${yearColor(Y1)})"></span>`;
     L.innerHTML = `<span>${Y0} ${ramp} ${Y1}</span><span>Ring = one slice per year</span>${home}`;
@@ -327,6 +349,7 @@ function renderPanel() {
   if (st.tab === 'stays') p.innerHTML = panelStays();
   if (st.tab === 'flights') p.innerHTML = panelFlights();
   if (st.tab === 'edit') p.innerHTML = panelEdit();
+  if (st.tab === 'journey') p.innerHTML = panelJourney();
   wirePanel(); legend();
 }
 const stayChip = s => `<span class="chip"><span class="sw" style="background:${yearColor(firstYear(s))}"></span>${esc(when(s))}</span>`;
@@ -342,7 +365,7 @@ function panelPlaces() {
     const ss = D.stays.filter(s => s.place === sel.id).sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
     selHtml = `<div class="card"><div class="eyebrow">Selected pin${sel.id === D.home ? ' · home' : ''}</div><h2>${esc(sel.name)}</h2>
       <p class="muted">${esc(sel.country)}${sel.country ? ' · ' : ''}${ss.length} ${ss.length === 1 ? 'stay' : 'stays'}${sel.note ? ' · ' + esc(sel.note) : ''}</p>
-      <div class="list">${ss.map(s => `<button type="button" class="it" data-edit-stay="${esc(s.id)}"><span>${esc(when(s))}${s.note ? ` <small>· ${esc(s.note)}</small>` : ''}</span><small>${QNAME[s.q]} · edit</small></button>`).join('')}</div>
+      <div class="list">${ss.map(s => `<button type="button" class="it" data-edit-stay="${esc(s.id)}"><span>${esc(when(s))}${s.note ? ` <small>· ${esc(s.note)}</small>` : ''}</span><small>${esc(stayLength(s) || QNAME[s.q])} · edit</small></button>`).join('')}</div>
       <div class="btns"><button type="button" class="btn small" data-new-stay="${esc(sel.id)}">Add a stay here</button><button type="button" class="btn small ghost" data-edit-place="${esc(sel.id)}">Edit place</button></div></div>`;
   }
   const m = placesByYear();
@@ -358,6 +381,7 @@ function panelPlaces() {
     <h2>${m.size} ${m.size === 1 ? 'place' : 'places'} in ${YEARS.length} years</h2>
     <p class="muted">Each place gets one pin, and every year you were there adds a coloured slice to its ring. Hover a year to see where you were; click it to keep it. Click a pin for its stays.</p></div>
     ${selHtml}
+    ${st.lockYear != null ? `<div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>${st.lockYear}</b> <span class="muted">is picked</span></span><button type="button" class="btn small" data-goj="${st.lockYear}">See ${st.lockYear} in order →</button></div>` : ''}
     <div class="card"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><h3>Year by year</h3>
       <span class="muted" style="font-size:12px;display:flex;align-items:center;gap:6px"><span class="fill"><i class="ok"></i><i class="ok"></i><i></i></span> filled in: places · dates · flights</span></div>
       <div class="years">${rows}</div></div>`;
@@ -405,7 +429,14 @@ function panelStays() {
       </div></div>`;
 }
 
-const flightWhen = f => f.date ? `${+f.date.slice(8)} ${MON[+f.date.slice(5, 7) - 1]} ${f.year}` : f.month ? `${MON[f.month - 1]} ${f.year}` : `${f.year}`;
+const flightWhen = f => f.date ? `${+f.date.slice(8)} ${MON[+f.date.slice(5, 7) - 1]} ${f.year}` : f.month ? `${MON[f.month - 1]} ${f.year}` : f.season ? `${cap(f.season)} ${f.year}` : `${f.year}`;
+const flightKey = f => f.date || `${f.year}-${pad2(f.month || (f.season ? SEASON[f.season][0] : 0))}-00`;
+function arrowHead(A, B, cx, cy, k, color, opacity) { // two thirds along the curve, pointing the way of travel
+  const t = .66, qx = (1 - t) ** 2 * A[0] + 2 * (1 - t) * t * cx + t * t * B[0], qy = (1 - t) ** 2 * A[1] + 2 * (1 - t) * t * cy + t * t * B[1];
+  const tx = 2 * (1 - t) * (cx - A[0]) + 2 * t * (B[0] - cx), ty = 2 * (1 - t) * (cy - A[1]) + 2 * t * (B[1] - cy), L = Math.hypot(tx, ty) || 1;
+  const ux = tx / L, uy = ty / L, s = 6 * k;
+  el('path', { d: `M${qx + ux * s},${qy + uy * s}L${qx - ux * s - uy * s * .7},${qy - uy * s + ux * s * .7}L${qx - ux * s + uy * s * .7},${qy - uy * s - ux * s * .7}Z`, fill: color, opacity });
+}
 function panelFlights() {
   const fy = st.flightYear, known = new Set(D.flightYears);
   const list = D.flights.filter(f => fy == null || f.year === fy);
@@ -417,22 +448,151 @@ function panelFlights() {
     return `<button type="button" class="fcol ${fy === y ? 'on' : ''}" data-fy="${n ? y : ''}" ${n ? '' : 'disabled'} aria-label="${y}: ${n} flights${k ? '' : ', not all filled in'}">
       <span class="v ${k ? '' : 'muted'}">${n ? n : k ? 0 : '?'}</span><span class="b ${k ? '' : 'unk'}" style="height:${k ? n / max * 100 : Math.max(n / max * 100, 38)}%"></span></button>`;
   }).join('');
-  const routes = {}; list.forEach(f => { const k = [f.from, f.to].sort((a, b) => a === D.home ? -1 : b === D.home ? 1 : a.localeCompare(b)).join('|'); routes[k] = (routes[k] || 0) + 1; });
-  const rl = Object.entries(routes).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => { const [a, b] = k.split('|'); return `<div><span>${esc(P[a]?.name)} ⇄ ${esc(P[b]?.name)}</span><span class="mono">${n}×</span></div>`; }).join('');
   const allKnown = fy != null ? known.has(fy) : YEARS.every(y => known.has(y));
-  const flist = fy != null ? `<div class="card"><h3>Flights in ${fy}</h3><div class="list">${list.sort((a, b) => (a.date || String(a.month || 0).padStart(2, '0')).localeCompare(b.date || String(b.month || 0).padStart(2, '0'))).map(f => `<button type="button" class="it" data-edit-flight="${esc(f.id)}"><span>${esc(P[f.from]?.name)} → ${esc(P[f.to]?.name)}${f.note ? ` <small>· ${esc(f.note)}</small>` : ''}</span><small>${esc(flightWhen(f))} · edit</small></button>`).join('')}</div></div>` : '';
+  const byY = {}; for (const f of list) (byY[f.year] = byY[f.year] || []).push(f);
+  const flist = Object.keys(byY).sort((a, b) => b - a).map(y => `<h4>${y} · ${byY[y].length} ${byY[y].length === 1 ? 'flight' : 'flights'}${known.has(+y) ? '' : ' (not all entered)'}</h4>`
+    + byY[y].sort((a, b) => flightKey(a).localeCompare(flightKey(b))).map(f => `<button type="button" class="it" data-edit-flight="${esc(f.id)}"><span>${esc(P[f.from]?.name)} → ${esc(P[f.to]?.name)}${f.note ? ` <small>· ${esc(f.note)}</small>` : ''}</span><small>${esc(flightWhen(f))}</small></button>`).join('')).join('');
   const big = d => d >= 1000 ? (Math.round(d / 100) / 10).toFixed(1) + 'k' : String(Math.round(d));
   return `<div class="card lead"><div class="eyebrow">Layer 3 · Flights</div>
     <h2>${fy ? `${allKnown ? '' : 'At least '}${list.length} ${list.length === 1 ? 'flight' : 'flights'} in ${fy}` : `${allKnown ? '' : 'At least '}${list.length} ${list.length === 1 ? 'flight' : 'flights'}`}</h2>
-    <p class="muted">A flight is only <i>from</i>, <i>to</i> and when. Years marked as complete (in Add &amp; edit → Flights) count fully; the others stay hatched, so the totals say "at least". Click a year to see its routes.</p></div>
+    <p class="muted">A flight is only <i>from</i>, <i>to</i> and when. Years marked as complete (in Add &amp; edit → Flights) count fully; the others stay hatched, so the totals say "at least". Click a year to see only its flights.</p></div>
     <div class="card"><div class="stats">
       <div class="stat"><b class="mono">${list.length}</b><small>flights</small></div>
       <div class="stat"><b class="mono">${big(dist)}</b><small>km in the air</small></div>
-      <div class="stat"><b class="mono">${(dist / 40075).toFixed(1)}×</b><small>around the Earth</small></div></div>
+</div>
       <div><div class="fchart" style="grid-template-columns:repeat(${YEARS.length},minmax(0,1fr))">${cols}</div><div class="fyears" style="grid-template-columns:repeat(${YEARS.length},minmax(0,1fr))">${YEARS.map(y => `<span>'${String(y).slice(2)}</span>`).join('')}</div></div>
       <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12.5px" class="muted"><span>${YEARS.filter(y => known.has(y)).length} of ${YEARS.length} years complete</span>${fy ? '<button type="button" class="btn small ghost" id="fall">Show all years</button>' : ''}</div></div>
-    ${rl ? `<div class="card"><h3>Routes you fly most${fy ? ' in ' + fy : ''}</h3><div class="routes">${rl}</div></div>` : ''}
-    ${flist}`;
+    <div class="card"><h3>${fy ? `Flights in ${fy}` : 'All flights'}</h3><div class="list">${flist || '<p class="empty">None entered yet.</p>'}</div></div>`;
+}
+
+/* ---------- Journeys: one year in order ---------- */
+const lastDay = (y, m) => new Date(y, m, 0).getDate();
+function startOf(s) {
+  if (s.q === 'dates') return s.from;
+  if (s.q === 'months') return s.from + '-01';
+  if (s.q === 'season') return `${s.year}-${pad2(SEASON[s.season][0])}-01`;
+  return null;
+}
+function endOf(s) {
+  if (s.q === 'dates') return s.to || null;
+  if (s.q === 'months') return `${s.to}-${pad2(lastDay(+s.to.slice(0, 4), +s.to.slice(5, 7)))}`;
+  if (s.q === 'season') { const e = SEASON[s.season][1], y = s.year + (e > 12 ? 1 : 0), m = e > 12 ? e - 12 : e; return `${y}-${pad2(m)}-${lastDay(y, m)}`; }
+  return null;
+}
+const dayDiff = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+const shortDate = v => v ? `${+v.slice(8)} ${MON[+v.slice(5, 7) - 1]}${+v.slice(0, 4) !== st.jYear ? ' ' + v.slice(0, 4) : ''}` : '';
+const flightDate = f => f.date || null;
+function stayLength(s) {
+  if (s.q === 'dates') { const n = dayDiff(s.from, s.to || today()); return s.to ? `${n} ${n === 1 ? 'night' : 'nights'}` : `${n} ${n === 1 ? 'day' : 'days'} so far`; }
+  if (s.q === 'months') { const n = monthsOf(s); return `${n} ${n === 1 ? 'month' : 'months'}`; }
+  if (s.q === 'season') return 'a season';
+  return '';
+}
+// the year's stays and flights in order, with "moves" where she got from one place to the next without a flight entered
+function journey(y) {
+  const items = [];
+  for (const s of D.stays) if (yearsOf(s).includes(y)) items.push({ t: 'stay', s, id: s.id, key: (startOf(s) || `${s.year}-00-00`) + '1' });
+  for (const f of D.flights) if (f.year === y) items.push({ t: 'flight', f, id: f.id, key: flightKey(f) + '0' });
+  items.sort((a, b) => a.key.localeCompare(b.key));
+  const out = []; let at = null, since = null;
+  for (const it of items) {
+    const from = it.t === 'stay' ? it.s.place : it.f.from;
+    const when = it.t === 'stay' ? startOf(it.s) : flightDate(it.f);
+    if (at && at !== from) out.push({ t: 'move', id: `m${out.length}`, from: at, to: from, a: since, b: when });
+    out.push(it);
+    if (it.t === 'stay') { at = it.s.place; since = endOf(it.s); } else { at = it.f.to; since = flightDate(it.f); }
+  }
+  let n = 0; for (const it of out) if (it.t === 'stay') it.n = ++n;
+  return out;
+}
+function journeyYears() { return YEARS.filter(y => D.stays.some(s => yearsOf(s).includes(y)) || D.flights.some(f => f.year === y)); }
+function yearView(y) {
+  const ids = new Set(); for (const it of journey(y)) { if (it.t === 'stay') ids.add(it.s.place); else if (it.t === 'flight') { ids.add(it.f.from); ids.add(it.f.to); } else { ids.add(it.from); ids.add(it.to); } }
+  const ps = [...ids].map(i => P[i]).filter(Boolean);
+  if (!ps.length) return VIEWS.europe;
+  const w = Math.min(...ps.map(p => p.lon)), e = Math.max(...ps.map(p => p.lon)), s = Math.min(...ps.map(p => p.lat)), n = Math.max(...ps.map(p => p.lat));
+  const px = Math.max(2, (e - w) * .12), py = Math.max(2, (n - s) * .14);
+  return { w: w - px, e: e + px, s: s - py * 1.8, n: n + py };
+}
+function fitYear() { if (st.jYear != null) { curView = null; $$('[data-view]').forEach(b => b.setAttribute('aria-pressed', 'false')); animateTo(vbOf(yearView(st.jYear))); } }
+
+function drawJourney(k) {
+  const list = journey(st.jYear), sel = st.jSel;
+  const stops = {}; // place -> stop numbers
+  for (const it of list) if (it.t === 'stay') (stops[it.s.place] = stops[it.s.place] || []).push(it.n);
+  const pts = new Set(Object.keys(stops));
+  for (const it of list) { if (it.t === 'flight') { pts.add(it.f.from); pts.add(it.f.to); } if (it.t === 'move') { pts.add(it.from); pts.add(it.to); } }
+  if (st.jRoute) {
+    for (const it of list) {
+      if (it.t === 'stay') continue;
+      const a = P[it.t === 'flight' ? it.f.from : it.from], b = P[it.t === 'flight' ? it.f.to : it.to]; if (!a || !b) continue;
+      const A = proj(a.lon, a.lat), B = proj(b.lon, b.lat);
+      const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2, dx = B[0] - A[0], dy = B[1] - A[1];
+      const bend = it.t === 'flight' ? .18 : .08, cx = mx - dy * bend, cy = my + dx * bend;
+      const on = sel === it.id;
+      el('path', { d: `M${A[0]},${A[1]}Q${cx},${cy} ${B[0]},${B[1]}`, fill: 'none', stroke: it.t === 'flight' ? css('--accent') : css('--muted'), 'stroke-width': on ? 4 : 2, 'stroke-opacity': sel && !on ? .35 : .9, 'stroke-dasharray': it.t === 'move' ? '6 5' : 'none', 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round' });
+      arrowHead(A, B, cx, cy, k, it.t === 'flight' ? css('--accent') : css('--muted'), sel && !on ? .35 : 1);
+    }
+  }
+  const selPlaces = new Set();
+  const si = list.find(it => it.id === sel);
+  if (si) { if (si.t === 'stay') selPlaces.add(si.s.place); else if (si.t === 'flight') { selPlaces.add(si.f.from); selPlaces.add(si.f.to); } else { selPlaces.add(si.from); selPlaces.add(si.to); } }
+  // stops first, so their labels get the good spots; labels that would sit on another move aside or stay out
+  const order = [...pts].sort((a, b) => (!!stops[b] - !!stops[a]) || (selPlaces.has(b) - selPlaces.has(a)));
+  const place = labelPlacer(k);
+  for (const id of order) {
+    const p = P[id]; if (!p) continue;
+    const [x, y] = proj(p.lon, p.lat), isStop = !!stops[id], on = selPlaces.has(id);
+    const g = el('g', { class: 'pin', 'aria-label': p.name });
+    g.addEventListener('click', e => { e.stopPropagation(); const it = list.find(i => i.t === 'stay' && i.s.place === id); if (it) { st.jSel = st.jSel === it.id ? null : it.id; renderPanel(); drawOverlay(); } });
+    if (isStop) el('circle', { cx: x, cy: y, r: (on ? 8 : 6) * k, fill: placeColor(id), stroke: on ? css('--ink') : css('--surface'), 'stroke-width': (on ? 2.5 : 1.5) * k }, g);
+    else el('circle', { cx: x, cy: y, r: 3.5 * k, fill: css('--surface'), stroke: css('--accent'), 'stroke-width': 2 * k }, g);
+    place(x, y, isStop && st.jRoute ? `${stops[id].join(' · ')}  ${p.name}` : p.name, on ? 13 : 12, isStop || on);
+  }
+}
+
+function itemRow(it) {
+  const on = st.jSel === it.id;
+  let row;
+  if (it.t === 'stay') {
+    const s = it.s, p = P[s.place], a = startOf(s), b = endOf(s);
+    const w = s.q === 'dates' ? (b ? `${shortDate(a)} – ${shortDate(b)}` : `since ${shortDate(a)}`) : when(s);
+    row = `<button type="button" class="jit ${on ? 'on' : ''}" data-j="${esc(it.id)}"><span class="ic"><span class="num" style="background:${esc(placeColor(s.place))}">${it.n}</span></span>
+      <span><b>${esc(p.name)}</b>${p.country ? ` <small>· ${esc(p.country)}</small>` : ''}<br><small>${esc(w)}</small></span><span class="dur">${esc(stayLength(s))}</span></button>`;
+    if (on) row += `<dl class="jdetail"><dt>Where</dt><dd>${esc(p.name)}${p.country ? ', ' + esc(p.country) : ''}${p.note ? ' · ' + esc(p.note) : ''}</dd>
+      <dt>When</dt><dd>${esc(when(s))}</dd><dt>How long</dt><dd>${esc(stayLength(s) || 'not known')}</dd><dt>How exact</dt><dd>${QNAME[s.q]}</dd>
+      ${s.note ? `<dt>Note</dt><dd>${esc(s.note)}</dd>` : ''}<dt></dt><dd><button type="button" class="link" data-edit-stay="${esc(s.id)}">Edit this stay</button></dd></dl>`;
+  } else if (it.t === 'flight') {
+    const f = it.f, a = P[f.from], b = P[f.to];
+    row = `<button type="button" class="jit fl ${on ? 'on' : ''}" data-j="${esc(it.id)}"><span class="ic plane" aria-hidden="true">✈</span>
+      <span>${esc(a?.name)} → ${esc(b?.name)}</span><span class="dur">${esc(f.date ? shortDate(f.date) : f.month ? MON[f.month - 1] : f.season ? cap(f.season) : '')}</span></button>`;
+    if (on) row += `<dl class="jdetail"><dt>From</dt><dd>${esc(a?.name)}${a?.country ? ', ' + esc(a.country) : ''}</dd><dt>To</dt><dd>${esc(b?.name)}${b?.country ? ', ' + esc(b.country) : ''}</dd>
+      <dt>When</dt><dd>${esc(flightWhen(f))}</dd><dt>Distance</dt><dd>~${Math.round(km(f.from, f.to)).toLocaleString('en')} km</dd>
+      ${f.note ? `<dt>Note</dt><dd>${esc(f.note)}</dd>` : ''}<dt></dt><dd><button type="button" class="link" data-edit-flight="${esc(f.id)}">Edit this flight</button></dd></dl>`;
+  } else {
+    const a = P[it.from], b = P[it.to], days = it.a && it.b ? dayDiff(it.a, it.b) : null;
+    const w = it.a && it.b ? (it.a === it.b ? shortDate(it.a) : `${shortDate(it.a)} – ${shortDate(it.b)}`) : '';
+    row = `<button type="button" class="jit move ${on ? 'on' : ''}" data-j="${esc(it.id)}"><span class="ic road" aria-hidden="true">⋯</span>
+      <span><small>${esc(a?.name)} → ${esc(b?.name)}, not by plane</small></span><span class="dur">${esc(w)}</span></button>`;
+    if (on) row += `<dl class="jdetail"><dt>From</dt><dd>${esc(a?.name)}</dd><dt>To</dt><dd>${esc(b?.name)}</dd>${w ? `<dt>When</dt><dd>${esc(w)}${days ? ` (${days} days)` : ''}</dd>` : ''}
+      <dt>Straight line</dt><dd>~${Math.round(km(it.from, it.to)).toLocaleString('en')} km</dd><dt></dt><dd class="muted">No flight entered between these stays: by van, ferry, train… Road trips can come in later.</dd></dl>`;
+  }
+  return row;
+}
+
+function panelJourney() {
+  const ys = journeyYears();
+  if (st.jYear == null || !ys.includes(st.jYear)) st.jYear = ys[ys.length - 1] ?? THIS_YEAR;
+  const list = journey(st.jYear);
+  const stays = list.filter(i => i.t === 'stay'), fl = list.filter(i => i.t === 'flight');
+  const places = new Set(stays.map(i => i.s.place)).size;
+  const pick = YEARS.slice().reverse().map(y => `<button type="button" data-jy="${y}" aria-pressed="${st.jYear === y}" ${ys.includes(y) ? '' : 'disabled'}>${y}</button>`).join('');
+  return `<div class="card lead"><div class="eyebrow">Journeys · one year in order</div>
+    <h2>${st.jYear}: ${stays.length} ${stays.length === 1 ? 'stop' : 'stops'}, ${places} ${places === 1 ? 'place' : 'places'}, ${fl.length}${D.flightYears.includes(st.jYear) ? '' : '+'} ${fl.length === 1 ? 'flight' : 'flights'}</h2>
+    <p class="muted">Everything of the year as it happened. Click a line for its details. Switch the route on to see the whole movement on the map: flights solid, other ways dashed.</p>
+    <div class="yearpick" role="group" aria-label="Year">${pick}</div>
+    <label class="switch"><input type="checkbox" id="jroute" ${st.jRoute ? 'checked' : ''}> Show the route on the map</label></div>
+    <div class="card"><h3>${st.jYear}, stop by stop</h3><div class="jlist">${list.map(itemRow).join('') || '<p class="empty">Nothing entered for this year yet.</p>'}</div></div>`;
 }
 
 /* ---------- Add & edit ---------- */
@@ -451,7 +611,7 @@ function stayForm(s) {
   return f;
 }
 function flightForm(fl) {
-  const f = { kind: 'flight', a: picker(fl ? fl.from : D.home), b: picker(fl ? fl.to : null), year: fl ? fl.year : THIS_YEAR, month: fl ? fl.month || '' : '', date: fl ? fl.date || '' : '', note: fl ? fl.note || '' : '', back: false, bmonth: '', bdate: '', wantsSpot: false };
+  const f = { kind: 'flight', a: picker(fl ? fl.from : D.home), b: picker(fl ? fl.to : null), year: fl ? fl.year : THIS_YEAR, month: fl ? fl.month || '' : '', date: fl ? fl.date || '' : '', season: fl ? fl.season || '' : '', note: fl ? fl.note || '' : '', back: false, bmonth: '', bdate: '', wantsSpot: false };
   if (fl) f.id = fl.id;
   return f;
 }
@@ -523,7 +683,8 @@ function panelEdit() {
       <div class="row2">${pickerHtml('a', 'From', 'Any place')}${pickerHtml('b', 'To', 'Any place')}</div>
       <div class="row2"><label class="f">Year<select id="f-year">${yearOptions(f.year)}</select></label>
         <label class="f">Month <span class="h">optional</span>${monthSel('f-month', f.month, 'not sure')}</label></div>
-      <label class="f">Exact date <span class="h">optional, instead of the month</span><input type="date" id="f-date" value="${esc(f.date)}"></label>
+      <div class="row2"><label class="f">Exact date <span class="h">optional, instead of the month</span><input type="date" id="f-date" value="${esc(f.date)}"></label>
+        <label class="f">Or a season <span class="h">if not the month</span><select id="f-fseason"><option value="">not sure</option>${SEASONS.map(x => `<option value="${x}" ${f.season === x ? 'selected' : ''}>${cap(x)}</option>`).join('')}</select></label></div>
       ${f.id ? '' : `<label class="check"><input type="checkbox" id="f-back" ${f.back ? 'checked' : ''}> Also the flight back</label>
       <div class="row2" ${f.back ? '' : 'hidden'} id="backbox"><label class="f">Back: month <span class="h">optional</span>${monthSel('f-bmonth', f.bmonth, 'same as above')}</label>
         <label class="f">or date<input type="date" id="f-bdate" value="${esc(f.bdate)}"></label></div>`}
@@ -652,17 +813,23 @@ function wirePanel() {
       const y = +r.dataset.year;
       r.addEventListener('mouseenter', () => { if (st.lockYear == null) { st.selYear = y; mark(); drawOverlay(); } });
       r.addEventListener('mouseleave', () => { if (st.lockYear == null) { st.selYear = null; mark(); drawOverlay(); } });
-      const tog = () => { st.lockYear = st.lockYear === y ? null : y; st.selYear = st.lockYear; mark(); drawOverlay(); };
+      const tog = () => { st.lockYear = st.lockYear === y ? null : y; st.selYear = st.lockYear; renderPanel(); drawOverlay(); };
       r.addEventListener('click', tog);
       r.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } });
     });
   }
+  $$('[data-goj]').forEach(b => b.addEventListener('click', () => { st.jYear = +b.dataset.goj; st.jSel = null; location.hash = 'journey'; }));
   if (st.tab === 'stays') $$('[data-stay]').forEach(b => b.addEventListener('click', () => { st.selStay = b.dataset.stay; renderPanel(); drawOverlay(); }));
   if (st.tab === 'flights') {
     $$('.fcol[data-fy]').forEach(b => b.addEventListener('click', () => { if (!b.dataset.fy) return; const y = +b.dataset.fy; st.flightYear = st.flightYear === y ? null : y; renderPanel(); drawOverlay(); }));
     const fa = $('#fall'); if (fa) fa.addEventListener('click', () => { st.flightYear = null; renderPanel(); drawOverlay(); });
   }
   if (st.tab === 'edit') wireEdit();
+  if (st.tab === 'journey') {
+    $$('[data-jy]').forEach(b => b.addEventListener('click', () => { st.jYear = +b.dataset.jy; st.jSel = null; renderPanel(); fitYear(); }));
+    $$('[data-j]').forEach(b => b.addEventListener('click', () => { st.jSel = st.jSel === b.dataset.j ? null : b.dataset.j; renderPanel(); drawOverlay(); }));
+    $('#jroute').addEventListener('change', e => { st.jRoute = e.target.checked; drawOverlay(); legend(); });
+  }
 }
 
 function wireEdit() {
@@ -715,10 +882,10 @@ function wireEdit() {
     form.addEventListener('submit', async e => {
       e.preventDefault();
       const g = id => document.getElementById(id);
-      const year = +g('f-year').value, month = +g('f-month').value || null, date = g('f-date').value || null, note = g('f-note').value.trim();
+      const year = +g('f-year').value, month = +g('f-month').value || null, date = g('f-date').value || null, season = g('f-fseason').value || null, note = g('f-note').value.trim();
       if (date && +date.slice(0, 4) !== year) return showErr(`The date is not in ${year}.`);
       const back = !f.id && g('f-back').checked, bdate = back ? g('f-bdate').value || null : null, bmonth = back ? +g('f-bmonth').value || month : null;
-      const leg = (from, to, y, m, dt) => { const x = { id: uid('f'), from, to, year: y }; if (dt) { x.date = dt; x.month = +dt.slice(5, 7); } else if (m) x.month = m; if (note) x.note = note; return x; };
+      const leg = (from, to, y, m, dt) => { const x = { id: uid('f'), from, to, year: y }; if (dt) { x.date = dt; x.month = +dt.slice(5, 7); } else if (m) x.month = m; else if (season && y === year) x.season = season; if (note) x.note = note; return x; };
       const ok = await change(d => {
         const a = resolvePick(d, f.a); if (a.err) { showErr('From: ' + a.err); return false; }
         const b = resolvePick(d, f.b); if (b.err) { showErr('To: ' + b.err); return false; }
@@ -756,13 +923,15 @@ function wireEdit() {
 $('#panel').addEventListener('click', e => { const b = e.target.closest('[data-found]'); if (!b || !st.form) return; const [k, i] = b.dataset.found.split(':'); choose(k, +i); });
 
 /* ---------- routing ---------- */
-const TABS = ['places', 'stays', 'flights', 'edit'];
+const TABS = ['places', 'stays', 'flights', 'journey', 'edit'];
 function route() {
   const h = location.hash.slice(1); st.tab = TABS.includes(h) ? h : 'places';
   $$('nav.layers a').forEach(a => a.toggleAttribute('aria-current', false));
   const cur = $(`nav.layers a[data-tab="${st.tab}"]`); if (cur) cur.setAttribute('aria-current', 'page');
   $('#mapcard').classList.toggle('picking', st.tab === 'edit');
+  const was = route.last; route.last = st.tab;
   renderPanel(); drawOverlay();
+  if (st.tab === 'journey' && was !== 'journey') fitYear();
 }
 addEventListener('hashchange', route);
 addEventListener('resize', () => drawOverlay());
