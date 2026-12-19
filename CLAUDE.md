@@ -1,9 +1,10 @@
-# my-travels: working rules for every Claude Code session
+# mytravels: working rules for every Claude Code session
 
 Steff's own project **Travel Years**: a map of every place she travelled to since about 2011 (mostly Europe, a few times Africa). Not the Hub, not the Madeira hike map (`/home/steff/my-maps`): never mix them.
 
 ## Where it runs (to be built)
-- Code: `/home/steff/my-travels`, GitHub `Steff-6-2/mytravels` (private). Remote `git@github-my-travels:Steff-6-2/mytravels.git` (deploy key `~/.ssh/my-travels_deploy`, write access, works).
+- Code: `/home/steff/mytravels`, GitHub `Steff-6-2/mytravels` (private). Remote `git@github-mytravels:Steff-6-2/mytravels.git` (deploy key `~/.ssh/mytravels_deploy`, write access, works).
+- Names: everything is **mytravels** without a dash (folder, GitHub, address, service). The Claude app entry is "My Travels (Steff)".
 - Address: **https://mytravels.guideofmadeira.com**. The A record points to this server (159.173.139.209). Still to do: nginx server block, certificate, its own service user and systemd service, `data/` outside git and in the nightly backup, password login. Build it like my-maps (Python standard library, `public/` + `/api`).
 
 ## What Steff agreed (19 Dec 2026)
